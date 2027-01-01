@@ -9,7 +9,7 @@ const exOf = (id) => EXERCISES.find((e) => e.id === id), sets = (n, r = 8) => Ar
 const did = (t, ...items) => ({ t, items: items.map(([exId, n, r]) => ({ exId, name: exOf(exId)?.name ?? 'Gone', sets: sets(n, r) })) });
 
 test('every figure and exercise works real muscles, and every muscle is drawn and trainable', () => {
-  for (const a of ANIMS) assert.ok(Object.keys(M.worksOf({ anim: a })).length, a);
+  for (const a of ANIMS) assert.equal(Object.keys(M.worksOf({ anim: a })).length > 0, !M.STRETCHES.has(a), a);
   const all = EXERCISES.flatMap((e) => Object.entries(M.worksOf(e)));
   for (const [m, n] of all) { assert.ok(M.MUSCLES[m], m); assert.ok(n === 1 || n === 0.5); }
   const svg = bodyMap(Object.fromEntries(M.IDS.map((m) => [m, 0])), { pick: true });

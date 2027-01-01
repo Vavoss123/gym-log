@@ -17,11 +17,19 @@ const WORKS = {
   calf: { calves: 1 }, crunch: { abs: 1 }, legraise: { abs: 1 },
   run: { calves: 1, quads: 0.5, hams: 0.5, glutes: 0.5 }, walk: { calves: 0.5, quads: 0.5, glutes: 0.5 },
 };
-WORKS.treadmill = WORKS.run; WORKS.treadwalk = WORKS.walk;
-const MOVING = new Set(['run', 'walk', 'treadmill', 'treadwalk']);
+WORKS.treadmill = WORKS.run; WORKS.treadwalk = WORKS.walk; Object.assign(WORKS, {
+  'bench-db': WORKS.bench, chestpress: WORKS.bench, dbpress: WORKS.press, cablerow: WORKS.row, 'hinge-db': WORKS.hinge, inclinepush: WORKS.pushup, splitsquat: WORKS.lunge, thrust: WORKS.bridge, 'thrust-bar': WORKS.bridge,
+  goblet: { quads: 1, glutes: 1, abs: 0.5 }, stepup: { quads: 1, glutes: 1, hams: 0.5 }, wallsit: { quads: 1, glutes: 0.5 }, swing: { glutes: 1, hams: 1, lower: 0.5, shoulders: 0.5 },
+  frontraise: { shoulders: 1 }, triext: { triceps: 1 }, birddog: { lower: 1, abs: 0.5, glutes: 0.5 }, deadbug: { abs: 1 }, bicycle: { abs: 1 }, kneeraise: { abs: 1, forearms: 0.5 }, superman: { lower: 1, glutes: 0.5, hams: 0.5 },
+  inclinewalk: { glutes: 1, calves: 1, quads: 0.5, hams: 0.5 }, bike: { quads: 1, glutes: 0.5, hams: 0.5, calves: 0.5 }, cross: { quads: 1, glutes: 0.5, hams: 0.5, calves: 0.5, back: 0.5 }, stairs: { quads: 1, glutes: 1, calves: 0.5 },
+  rower: { back: 1, quads: 0.5, hams: 0.5, biceps: 0.5 }, skip: { calves: 1, quads: 0.5 },
+});
+/** Figures that loosen you up. They don't count as work for any muscle. */
+export const STRETCHES = new Set(['sidebend', 'armswing', 'fold', 'hipstretch']);
+const MOVING = new Set(['run', 'walk', 'treadmill', 'treadwalk', 'inclinewalk', 'bike', 'cross', 'stairs', 'rower', 'skip']);
 /** Muscles for an exercise, hardest worked first: { chest: 1, triceps: 0.5 } */
 export const worksOf = (ex) => (ex?.id === 'hammer' ? { biceps: 1, forearms: 1 } : WORKS[ex?.anim] || {});
-/** Ten minutes of running or walking counts like one set. */
+/** Ten minutes of cardio counts like one set. */
 export const TEN_MIN = 600;
 const amount = (anim, sets) => (MOVING.has(anim) ? sets.reduce((n, s) => n + (s.r || 0), 0) / TEN_MIN : sets.length);
 

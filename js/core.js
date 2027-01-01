@@ -1,8 +1,9 @@
 // Shared by every screen: saved state, dialogs, formatting and the building blocks of the look.
 import { records } from './bests.js';
 import * as C from './calc.js';
-import { EXERCISES, LIB } from './data.js';
+import { demo, EXERCISES, LIB } from './data.js';
 import { figure } from './figures.js';
+import { STRETCHES } from './muscles.js';
 import { either, fromKey, keyOf } from './schedule.js';
 import * as S from './store.js';
 
@@ -44,6 +45,20 @@ export function toast(msg) {
   try { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } catch { /* older browsers show it as a plain box */ }
   clearTimeout(toastT); toastT = setTimeout(() => { t.textContent = ''; }, 4000);
 }
+let bannerT, grab = null;
+const putAway = () => { const b = $('#banner'); clearTimeout(bannerT); b.classList.add('up'); bannerT = setTimeout(() => { b.textContent = ''; b.className = b.style.translate = ''; try { b.hidePopover(); } catch { /* wasn't a popover */ } }, 200); };
+/** A message that drops down from the top of the screen, above any dialog. Tapping it runs `then`; swiping it up puts it away. */
+export function dropDown(title, text, then) {
+  const b = $('#banner');
+  clearTimeout(bannerT); b.className = b.style.translate = '';
+  b.innerHTML = `<button><img src="icons/icon-192.png" alt="" draggable="false"><span><b>${esc(title)}</b>${esc(text)}</span></button>`;
+  try { if (b.matches(':popover-open')) b.hidePopover(); b.showPopover(); } catch { /* older browsers show it as a plain box */ }
+  b.onpointerdown = (e) => { grab = { y: e.clientY, dy: 0 }; b.setPointerCapture?.(e.pointerId); };
+  b.onpointermove = (e) => { if (grab) { grab.dy = Math.min(0, e.clientY - grab.y); b.style.translate = `0 ${grab.dy}px`; } };
+  b.onpointerup = b.onpointercancel = (e) => { const dy = grab?.dy ?? 0; grab = null; if (dy < -24) putAway(); else { b.style.translate = ''; if (e.type === 'pointerup') { putAway(); then?.(); } } };
+  b.onclick = (e) => { if (!e.detail) { putAway(); then?.(); } }; // from a keyboard or screen reader
+  bannerT = setTimeout(putAway, 7000);
+}
 let leaving = 0;
 /** True between the tap that changes screen and the new screen, so a double tap counts once. */
 export const moving = () => performance.now() < leaving;
@@ -60,16 +75,36 @@ export const buttons = (ok, cls = '') => `<div class="row end"><button type="but
 export const confirmBox = (title, text, ok, fn, cls = 'danger') => open(`<form class="stack"><h2>${esc(title)}</h2><p>${esc(text)}</p>${buttons(ok, cls)}</form>`, () => { close(); fn(); });
 
 // Looking things up
+let lately = null;
+/** Remembers the exercise you last did a set of. */
+export const didSet = (i) => { lately = i; };
+/** Number of the exercise to do next: the rest of the one you were on, then the ones below it, then any you skipped. -1 when every set is done. */
+export function current(a) {
+  const left = (i) => i.sets.some((s) => !s.done), from = a.items.indexOf(lately), n = a.items.findIndex((i, k) => k >= from && left(i));
+  return n < 0 ? a.items.findIndex(left) : n;
+}
 export const findEx = (id) => EXERCISES.find((e) => e.id === id) || state.exercises.find((e) => e.id === id);
 export const body = () => ({ ...state.profile, kg: S.latestKg(state) });
 export const wu = () => state.units.weight, du = () => state.units.dist;
 export const RUN = { name: 'Run', color: 4, anim: 'run', says: 'Distance and pace', mins: 45 };
+/** The figure for a whole workout: its first exercise, skipping short cardio and stretches that are there to warm up. */
+export const faceOf = (items, find = findEx) => { const e = items.map((i) => [i, find(i.exId)]).filter(([, x]) => x); return (e.find(([i, x]) => i.reps > 300 || !(x.mode === 'cardio' || STRETCHES.has(x.anim))) || e[0])?.[1].anim || 'squat'; };
+/** The video for an exercise in a workout: your own link, or else a built-in one. { url, text } or null. */
+export const clipOf = (i) => { const own = S.safeUrl(i.video), d = demo(i.exId); return own ? { url: own, text: 'Watch video' } : d && { url: d.url, text: `Video by ${d.by}` }; };
+/** Offers a link through the phone's own share menu, or shows it to copy. */
+export async function sendLink({ title, text, url, says }) {
+  const local = /^(localhost|127\.|\[::1)/.test(location.hostname);
+  if (navigator.share && !local) { try { return await navigator.share({ title, text, url }); } catch (e) { if (e.name === 'AbortError') return; } }
+  open(`<form class="stack"><h2>Share ${esc(title)}</h2><p${local ? ' class="note"' : ''}>${local ? 'The app is running only on this computer, so this link won’t open for other people until it’s put online.' : says}</p><label>Link<input id="shareUrl" readonly value="${esc(url)}"></label>${buttons('Copy link')}</form>`, async () => {
+    try { await navigator.clipboard.writeText(url); close(); toast('Link copied'); } catch { $('#shareUrl').select(); toast('Press and hold the link to copy it.'); }
+  });
+}
 /** A planned session is either a workout id or 'run'. Ready-made plans may name workouts not added yet. */
 export function what(wid) {
   if (wid === 'run') return RUN;
   const w = state.workouts.find((x) => x.id === wid) || LIB[wid];
   if (!w) return { name: 'Deleted workout', color: 4, anim: 'squat', says: '', mins: 45 };
-  return { name: w.name, color: w.color, anim: findEx(w.items[0]?.exId)?.anim || 'squat', says: about(w), mins: Math.max(30, Math.ceil(guessMs(w) / 900000) * 15) };
+  return { name: w.name, color: w.color, anim: faceOf(w.items), says: about(w), mins: Math.max(30, Math.ceil(guessMs(w) / 900000) * 15) };
 }
 /** A planned slot's name: its workout, or "Push, Pull or Legs" while there's a choice to make. */
 export const slotName = (x) => (x.open ? either(x.options.map((o) => what(o.wid).name)) : what(x.wid).name);
@@ -97,7 +132,7 @@ export const minText = (sec) => (sec % 60 ? C.clock(sec * 1000) : `${sec / 60} m
 export const setText = (s, mode) => (mode === 'cardio' ? [minText(s.r ?? 0), s.d && km(s.d), s.g && `${s.g}% incline`].filter(Boolean).join(', ') : mode === 'time' ? `${s.r ?? 0} s` : s.w ? `${C.fmtWeight(s.w, wu())} × ${s.r ?? 0}` : `${s.r ?? 0} reps`);
 
 /** "4 × 8 at 60 kg" */
-export const goal = (e, i) => (e.mode === 'cardio' ? `${i.sets > 1 ? `${i.sets} × ` : ''}${minText(i.reps)}` : `${i.sets} × ${e.mode === 'time' ? C.clock(i.reps * 1000) : i.reps}${e.mode === 'weight' && i.weight ? ` at ${kg(i.weight)}` : ''}`);
+export const goal = (e, i) => (e.mode === 'cardio' ? `${i.sets > 1 ? `${i.sets} × ` : ''}${minText(i.reps)}` : e.mode === 'time' && i.sets === 1 && i.reps >= 60 ? minText(i.reps) : `${i.sets} × ${e.mode === 'time' ? C.clock(i.reps * 1000) : i.reps}${e.mode === 'weight' && i.weight ? ` at ${kg(i.weight)}` : ''}`);
 /** "2.5 kg heavier than last time", or '' when there's nothing to compare. */
 export function changeText(now, before, mode) {
   if (mode === 'cardio') {

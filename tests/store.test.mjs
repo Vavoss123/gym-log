@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { KEY, load, save, sanitizeState, safeUrl, latestKg } from '../js/store.js';
-import { EXERCISES, starterWorkouts } from '../js/data.js';
+import { demo, EXERCISES, LIB, PLANS, starterWorkouts } from '../js/data.js';
 import { ANIMS, ANIM_NAMES, figure, joints } from '../js/figures.js';
 const mem = (o = {}) => ({ getItem: (k) => o[k] ?? null, setItem: (k, v) => { o[k] = v; }, o });
 
@@ -39,6 +39,20 @@ test('every figure stays in frame and above the floor', () => {
     assert.ok(!figure(a, { still: true }).includes('<animate'));
     for (const k of [0, 0.25, 0.5, 0.75, 1]) for (const [n, [x, y]] of Object.entries(joints(a, k))) assert.ok(x > 8 && x < 112 && y > -9 && y < 95, `${a} ${n} at ${k}: ${x.toFixed(1)},${y.toFixed(1)}`);
   }
+});
+
+test('every figure ends where it starts, so it repeats without a jump', () => {
+  for (const a of ANIMS) for (const [, v] of figure(a).replace(/<path class="prop".*?<\/path>/g, '').matchAll(/values="([^"]+)"/g)) { const f = v.split(';'); if (f.length > 2) assert.equal(f[0], f.at(-1), a); }
+});
+test('built-in videos are YouTube links, and every exercise in the beginner plan has one', () => {
+  for (const e of EXERCISES) { const d = demo(e.id); if (d) { assert.match(d.url, /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/); assert.ok(d.by); } }
+  for (const d of PLANS.find((p) => p.id === 'tpl-toning').days) for (const i of LIB[d.wid].items) assert.ok(demo(i.exId), i.exId);
+  for (const odd of ['constructor', '__proto__', 'mine']) assert.equal(demo(odd), null);
+});
+test('a bench press bar comes down to the chest and no further', () => {
+  // The chest is 7.2 thick at the shoulder and 5.9 in the middle, and the bar itself about 2.
+  for (const a of ['bench', 'bench-db']) for (let k = 0; k <= 1; k += 0.05) { const j = joints(a, k); assert.ok(j.hand[1] < j.mid[1] - 5.9 - 2, `${a} at ${k.toFixed(2)}: bar at ${j.hand[1].toFixed(1)}, chest at ${j.mid[1]}`); }
+  for (const a of ['bench', 'bench-db']) { const j = joints(a, 1); assert.ok(j.hand[1] > j.mid[1] - 5.9 - 7, 'but it does reach the chest'); assert.ok(Math.abs(j.hand[0] - j.elbow[0]) < 2, 'with the forearm upright'); }
 });
 
 test('the reps you aimed for and your usual break are kept, tidied', () => {

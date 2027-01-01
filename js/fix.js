@@ -1,5 +1,6 @@
 // Putting a finished workout right: its numbers, its date, what was in it. History changes only when you save.
 import * as C from './calc.js';
+import { FLAT } from './data.js';
 import { draftBox } from './drafts.js';
 import { fromKey, keyOf } from './schedule.js';
 import { $, close, commit, dateText, du, esc, findEx, go, gone, hooks, icon, minutes, state, still, store, toast, today, wu } from './core.js';
@@ -15,6 +16,7 @@ const boxes = {
   time: () => [['r', 'seconds', (x) => x.r ?? '']],
   cardio: () => [['min', 'min', (x) => ((x.r ?? null) === null ? '' : minutes(x.r))], ['d', du(), (x) => (x.d ? C.fmtDist(x.d, du()) : '')], ['g', 'incline %', (x) => x.g ?? '']],
 };
+const isFlat = (i) => i.mode === 'cardio' && FLAT.has(findEx(i.exId)?.anim), boxesFor = (i) => (isFlat(i) ? boxes.cardio().slice(0, 2) : boxes[i.mode]());
 const LAYOUT = { weight: '', reps: 'nowt', time: 'nowt', cardio: 'run' };
 const redraw = () => { fixes.keep(); hooks.render(); };
 
@@ -28,7 +30,7 @@ export const fixViews = {
     fixes.keep();
     return `<div class="head"><h1>Fix workout</h1></div><div class="stack"><p><b>${esc(fix.name)}</b>, ${dateText(fix.t)}. Your charts and bests will update. The saved workout stays the same.</p>
       <div class="grid2"><label>Date<input type="date" id="fixdate" data-fix="top" data-k="date" max="${today()}" value="${esc(fix.date ?? keyOf(new Date(fix.t)))}"></label><label>Total time<input id="fixtime" data-fix="top" data-k="time" autocomplete="off" value="${esc(fix.time ?? C.clock(fix.ms))}" placeholder="45:00"></label></div>
-      ${fix.items.map((i, n) => { const cols = boxes[i.mode](), name = esc(i.name), kind = LAYOUT[i.mode]; return `<section class="panel"><div class="row">${still(findEx(i.exId)?.anim || 'squat')}<h2 class="grow">${name}</h2><button class="round danger" data-act="fixDrop" data-n="${n}" aria-label="Remove ${name}">${icon('trash')}</button></div>
+      ${fix.items.map((i, n) => { const cols = boxesFor(i), name = esc(i.name), kind = isFlat(i) ? '' : LAYOUT[i.mode]; return `<section class="panel"><div class="row">${still(findEx(i.exId)?.anim || 'squat')}<h2 class="grow">${name}</h2><button class="round danger" data-act="fixDrop" data-n="${n}" aria-label="Remove ${name}">${icon('trash')}</button></div>
         <div class="set cols ${kind}"><span></span>${cols.map(([, t]) => `<span>${t}</span>`).join('')}<span class="sr">remove</span></div>
         ${i.sets.map((x, s) => `<div class="set ${kind}"><b>${s + 1}</b>${cols.map(([k, t, text]) => `<input id="fix${k}${n}-${s}" data-fix="${n},${s}" data-k="${k}" inputmode="${k === 'r' ? 'numeric' : 'decimal'}" autocomplete="off" aria-label="${name} set ${s + 1}, ${t}" value="${esc(x.bad?.[k] ?? text(x))}">`).join('')}<button id="fixcut${n}-${s}" class="tick go" data-act="fixCut" data-n="${n}" data-s="${s}" aria-label="Remove ${name} set ${s + 1}">${icon('minus')}</button></div>`).join('')}
         <div class="row chips"><button class="link" id="fixadd${n}" data-act="fixAdd" data-n="${n}">${icon('plus')}Add set</button></div></section>`; }).join('')}

@@ -1,6 +1,6 @@
 import { advise, keyFor, record } from './bests.js';
 import * as C from './calc.js';
-import { COLORS, EXERCISES, LIB, MODES } from './data.js';
+import { COLORS, demo, EXERCISES, FLAT, LIB, MODES } from './data.js';
 import { ANIMS, ANIM_NAMES, muscles } from './figures.js';
 import * as S from './store.js';
 import { nextUp } from './schedule.js';
@@ -8,7 +8,7 @@ import { codeFrom, decodeWorkout, encodeWorkout } from './share.js';
 import { bindCharts, resetCharts } from './charts.js';
 import { draftBox } from './drafts.js';
 import { fixActs, fixes, fixInput, fixViews } from './fix.js';
-import { $, about, arrived, bests, bestText, body, buttons, calm, close, commit, confirmBox, damaged, dlg, changeText, du, esc, fig, findEx, go, goal, gone, guessKcal, hooks, icon, isTimed, kg, km, minutes, moving, needStats, newBests, noteBox, open, playBtn, poster, recordText, said, setState, setText, slotName, state, still, store, submitDialog, sync, tight, toast, today, train, what, whenText, wonLine, wu } from './core.js';
+import { $, about, arrived, bests, bestText, body, buttons, calm, clipOf, close, commit, confirmBox, current, damaged, didSet, dlg, changeText, dropDown, du, esc, faceOf, fig, findEx, go, goal, gone, guessKcal, hooks, icon, isTimed, kg, km, minutes, moving, needStats, newBests, noteBox, open, playBtn, poster, recordText, said, sendLink, setState, setText, slotName, state, still, store, submitDialog, sync, tight, toast, today, train, what, whenText, wonLine, wu } from './core.js';
 import { gpsActs, gpsSync, outdoors, paintRun, runNotes, runNumbers } from './gps.js';
 import { lockActs, lockBtn, paintLock } from './lock.js';
 import { facts, lastNote, logActs, progressView, runForm, runList, weigh, worksCard } from './log.js';
@@ -30,8 +30,9 @@ const usualRest = (mode) => (mode === 'cardio' ? 0 : state.prefs.rest ?? 90);
 // ---------- Shared pieces ----------
 /** Progress through a workout as a loaded bar: one plate per exercise, filling as sets are ticked. */
 const barbell = (items) => `<div class="bar" aria-hidden="true">${items.map((i) => `<span class="plate-side" style="--fill:${(100 * i.sets.filter((s) => s.done).length) / i.sets.length}%;height:${Math.min(100, 38 + i.sets.length * 12)}%"></span>`).join('')}</div>`;
-const video = (url, text = 'Watch video') => (S.safeUrl(url) ? `<a class="link" href="${esc(S.safeUrl(url))}" target="_blank" rel="noopener noreferrer">${icon('video')}${text}</a>` : '');
-const exRows = (w, find = findEx) => w.items.map((i) => { const e = find(i.exId); return `<li class="ex">${fig(e.anim)}<div class="grow"><h3>${esc(e.name)}</h3><p>${goal(e, i)}${i.rest ? `, ${C.clock(i.rest * 1000)} break` : ', no break'}</p>${said(i.note)}${video(i.video)}</div></li>`; }).join('');
+const video = (url, text = 'Watch video') => (S.safeUrl(url) ? `<a class="link clip" href="${esc(S.safeUrl(url))}" target="_blank" rel="noopener noreferrer">${icon('video')}${text}</a>` : '');
+const clip = (i) => { const c = clipOf(i); return c ? video(c.url, c.text) : ''; };
+const exRows = (w, find = findEx) => w.items.map((i) => { const e = find(i.exId); return `<li class="ex">${fig(e.anim)}<div class="grow"><h3>${esc(e.name)}</h3><p>${goal(e, i)}${i.rest ? `, ${C.clock(i.rest * 1000)} break` : ', no break'}</p>${said(i.note)}${clip(i)}</div></li>`; }).join('');
 
 // ---------- Views ----------
 const views = {
@@ -67,7 +68,7 @@ const views = {
       <div class="head tight"><h2>Exercises</h2>${draft.items.length > 1 ? `<button class="link" id="allBreaks" data-act="allBreaks">${icon('clock')}Change breaks</button>` : ''}</div>
       ${draft.items.map((i, n) => { const e = findEx(i.exId), c = e.mode === 'cardio'; return `<section class="panel stack"><div class="row">${still(e.anim)}<h3 class="grow">${esc(e.name)}</h3><button class="round danger" data-act="dropItem" data-n="${n}" aria-label="Remove ${esc(e.name)}">${icon('trash')}</button></div>
         <div class="${e.mode === 'weight' ? 'grid4' : 'grid3'}">${f(n, 'sets', 'Sets', i.sets)}${c ? f(n, 'mins', 'Minutes', i.mins ?? minutes(i.reps)) : f(n, 'reps', e.mode === 'time' ? 'Seconds' : 'Reps', i.reps)}${e.mode === 'weight' ? f(n, 'wt', `Weight, ${wu()}`, i.wt ?? (i.weight ? C.fmtWeight(i.weight, wu()) : '')) : ''}${f(n, 'rest', 'Break, sec', i.rest)}</div>
-        <div class="row ends">${more(i.note || i.video, 'Note and video', `<label>Note<textarea data-item="${n}" data-k="note" rows="2" maxlength="1000" placeholder="${c ? 'Speed, incline settings…' : 'Seat height, grip, cues…'}">${esc(i.note)}</textarea></label><label>Video link<input data-item="${n}" data-k="video" inputmode="url" value="${esc(i.video)}" placeholder="https://youtu.be/…"></label>`)}<div class="tools">${mover(n, -1, 'up', !n)}${mover(n, 1, 'down', n === draft.items.length - 1)}</div></div></section>`; }).join('')}
+        <div class="row ends">${more(i.note || i.video, 'Note and video', `<label>Note<textarea data-item="${n}" data-k="note" rows="2" maxlength="1000" placeholder="${c ? 'Speed, incline settings…' : 'Seat height, grip, cues…'}">${esc(i.note)}</textarea></label><label>Video link<input data-item="${n}" data-k="video" inputmode="url" value="${esc(i.video)}" placeholder="https://youtu.be/…"></label>${demo(i.exId) ? `<p class="soft small">Leave it empty to use the one by ${esc(demo(i.exId).by)}.</p>` : ''}`)}<div class="tools">${mover(n, -1, 'up', !n)}${mover(n, 1, 'down', n === draft.items.length - 1)}</div></div></section>`; }).join('')}
       <button class="btn alt wide" data-act="pick">${icon('plus')}Add exercise</button>
       <div class="grid2"><button class="btn alt" data-act="cancelEdit">Discard changes</button><button class="btn" data-act="saveEdit">Save workout</button></div></div>`;
   },
@@ -129,7 +130,7 @@ const views = {
     const d = decodeWorkout(code);
     if (!d) return gone('This workout link is incomplete or damaged. Ask for it to be sent again.');
     shared = d;
-    const firstEx = d.workout.items[0].exId, anim = (d.exercises.find((e) => e.id === firstEx) || findEx(firstEx)).anim;
+    const anim = faceOf(d.workout.items, (id) => d.exercises.find((e) => e.id === id) || findEx(id));
     return `<div class="bleed">${poster({ color: d.workout.color, name: d.workout.name, anim, says: `${d.workout.items.length} exercise${d.workout.items.length === 1 ? '' : 's'}. ${C.EFFORT[d.workout.effort].label} effort.`, tag: 'h1', cls: 'hero', moves: true, top: '<p class="when">Shared with you</p>', more: '<button class="btn big" data-act="saveShared">Save to my workouts</button>' })}</div>
       <div class="stack">${video(d.workout.video, 'Watch workout video')}<a class="btn alt wide" href="#/workouts">Not now</a><ul class="list">${exRows(d.workout, (id) => d.exercises.find((e) => e.id === id) || findEx(id))}</ul></div>`;
   },
@@ -147,7 +148,6 @@ function lastSets(exId) {
 }
 const hint = (i, k) => { const last = lastSets(i.exId), p = last[Math.min(k, last.length - 1)]; const now = i.sets.slice(0, k).findLast((s) => s.done && s.w !== null); return { w: now?.w ?? i.targetW ?? p?.w ?? null, r: p?.r ?? i.target }; };
 /** The exercise you're on: the first with a set still to do. */
-const current = (a) => a.items.findIndex((i) => i.sets.some((s) => !s.done));
 /** An exercise as it goes into a running workout, before its sets. */
 const live = (e, o) => ({ ...e, exId: e.id, targetW: null, video: '', ...o });
 /** Does the saved workout have this exercise too? If not, it was swapped in or added for today. */
@@ -171,12 +171,12 @@ function exercise(i, n, cur) {
   const did = i.sets.filter((s) => s.done).length, all = did === i.sets.length, show = opened.get(n) ?? n === cur, name = esc(i.name), won = recordNow(i), best = bests().best.get(keyFor(i));
   const head = `<h2 class="exhead"><button id="h${n}" data-act="toggleEx" data-n="${n}" aria-expanded="${show}">${show ? fig(i.anim) : still(i.anim)}<span class="grow">${name}<span class="soft small">${goal(i, { sets: i.sets.length, reps: i.target, weight: i.targetW })}${won && !show ? '. New best' : ''}</span></span><span class="count">${all ? TICK : `${did}/${i.sets.length}`}</span></button></h2>`;
   if (!show) return `<section class="panel box ${all ? 'finished' : ''}">${head}</section>`;
-  const last = lastSets(i.exId), wt = i.mode === 'weight', time = i.mode === 'time', cardio = i.mode === 'cardio', next = i.sets.findIndex((s) => !s.done), kind = wt ? '' : cardio ? 'run' : time ? 'solo' : 'nowt';
+  const last = lastSets(i.exId), wt = i.mode === 'weight', time = i.mode === 'time', cardio = i.mode === 'cardio', flat = cardio && FLAT.has(i.anim), next = i.sets.findIndex((s) => !s.done), kind = wt || flat ? '' : cardio ? 'run' : time ? 'solo' : 'nowt';
   const field = (k, key, label, value, hintText = '') => `<input id="${key}${n}-${k}" data-set="${n},${k}" data-k="${key}" inputmode="${key === 'r' ? 'numeric' : 'decimal'}" autocomplete="off" aria-label="${name} set ${k + 1}, ${label}" value="${value}" placeholder="${hintText}">`;
-  return `<section class="panel box">${head}${last.length ? `<p class="soft small">Last time: ${last.map((s) => setText(s, i.mode)).join(', ')}${best && !won ? `<br>Best: ${bestText(best, i.mode)}` : ''}</p>` : ''}${won ? wonLine(recordText(won)) : ''}${advice(i)}${video(i.video)}
-    <div class="set cols ${kind}"><span></span>${wt ? `<span>${wu()}</span><span>reps</span>` : cardio ? `<span>min</span><span>${du()}</span><span>incline %</span>` : time ? '<span>seconds</span><span></span>' : '<span>reps</span>'}<span>done</span></div>
+  return `<section class="panel box">${head}${last.length ? `<p class="soft small">Last time: ${last.map((s) => setText(s, i.mode)).join(', ')}${best && !won ? `<br>Best: ${bestText(best, i.mode)}` : ''}</p>` : ''}${won ? wonLine(recordText(won)) : ''}${advice(i)}${clip(i)}
+    <div class="set cols ${kind}"><span></span>${wt ? `<span>${wu()}</span><span>reps</span>` : cardio ? `<span>min</span><span>${du()}</span>${flat ? '' : '<span>incline %</span>'}` : time ? '<span>seconds</span><span></span>' : '<span>reps</span>'}<span>done</span></div>
     ${i.sets.map((s, k) => { const h = hint(i, k); return `<div class="set ${s.done ? 'done' : ''} ${k === next ? 'next' : ''} ${kind}"><b>${k + 1}</b>
-      ${cardio ? field(k, 'min', 'minutes', s.r === null ? '' : minutes(s.r), minutes(h.r)) + field(k, 'd', `distance in ${du()}`, s.d ? C.fmtDist(s.d, du()) : '') + field(k, 'g', 'incline in percent', s.g ?? '')
+      ${cardio ? field(k, 'min', 'minutes', s.r === null ? '' : minutes(s.r), minutes(h.r)) + field(k, 'd', `distance in ${du()}`, s.d ? C.fmtDist(s.d, du()) : '') + (flat ? '' : field(k, 'g', 'incline in percent', s.g ?? ''))
         : `${wt ? field(k, 'w', `weight in ${wu()}`, s.w === null ? '' : C.fmtWeight(s.w, wu()), h.w === null ? '' : C.fmtWeight(h.w, wu())) : ''}${field(k, 'r', time ? 'seconds' : 'reps', s.r ?? '', h.r)}`}
       ${time ? `<button id="g${n}-${k}" class="tick go" data-act="work" data-n="${n}" data-s="${k}" aria-label="Time ${name} set ${k + 1}">${icon('play')}</button>` : ''}
       <button id="t${n}-${k}" class="tick ${just === `${n}-${k}` ? 'pop' : ''}" data-act="tick" data-n="${n}" data-s="${k}" aria-pressed="${s.done}" aria-label="${name} set ${k + 1} done">${TICK}</button></div>`; }).join('')}
@@ -241,7 +241,7 @@ function watchFigures() { seen.disconnect(); for (const f of app.querySelectorAl
 hooks.render = render;
 hooks.saved = mirror;
 hooks.pick = (o) => picker(o);
-hooks.reached = (m) => { beep(); toast(`${km(m)} done. Keep going, or finish your run.`); };
+hooks.reached = (m) => { beep(); tell(`${km(m)} done`, 'Keep going, or finish your run.', 'goal', '#/run'); };
 function paint() {
   const a = state.active;
   paintLock();
@@ -258,13 +258,20 @@ function paint() {
     $('[data-drain]').style.width = `${Math.max(0, Math.min(100, (100 * left) / a.cd.total))}%`;
   }
 }
+/** Drops a message down from the top, or sends it as a phone notification if you're in another app. */
+function tell(title, text, tag, to) {
+  if (document.hidden) notify(title, text, tag);
+  dropDown(title, text, () => { go(to); setTimeout(() => $('.set.next')?.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }), 150); });
+}
+/** What to do after a break: "Next: Lat pulldown, set 2 of 3". */
+function upNext(a) { const i = a.items[current(a)]; return i ? `Next: ${i.name}, set ${i.sets.findIndex((s) => !s.done) + 1} of ${i.sets.length}` : 'Every set is done.'; }
 function tickClock() {
   const a = state.active;
   if (a?.cd && !a.pausedAt && C.remaining(a, Date.now()) <= 0) {
     const { kind, ei, si, endsAt, total } = a.cd;
     a.cd = null;
-    if (kind === 'work') { const i = a.items[ei], s = i.sets[si], was = recordNow(i); s.r = Math.round(total / 1000); s.done = true; settle(ei); startBreak(ei, endsAt); cheer(i, was); }
-    else { toast('Break over. Next set.'); if (document.hidden) notify('Break over', `Next: ${a.items.find((i) => i.sets.some((s) => !s.done))?.name || 'finish up'}`, 'break'); }
+    if (kind === 'work') { const i = a.items[ei], s = i.sets[si], was = recordNow(i); s.r = Math.round(total / 1000); s.done = true; didSet(i); settle(ei); startBreak(ei, endsAt); cheer(i, was); }
+    else tell('Break over', upNext(a), 'break', '#/active');
     beep(); commit();
     if (route === 'active') render(); else paint();
   } else paint();
@@ -381,7 +388,7 @@ const act = {
       const h = hint(i, +s); // empty boxes take the numbers shown in grey
       if (i.mode === 'weight') x.w ??= h.w;
       x.r ??= h.r;
-      startBreak(n); settle(n); just = `${n}-${s}`;
+      didSet(a.items[n]); startBreak(n); settle(n); just = `${n}-${s}`;
       if (allDone(a)) toast('All sets done. Finish when you’re ready.');
       cheer(i, was);
     }
@@ -472,13 +479,9 @@ const act = {
   finishRun() { runForm({ time: C.clock(C.elapsed(state.active, Date.now())) }); },
 
   // Sharing and backup
-  async share({ id }) {
-    const w = state.workouts.find((x) => x.id === id), url = location.href.split('#')[0] + '#w=' + encodeWorkout(w, findEx);
-    const local = /^(localhost|127\.|\[::1)/.test(location.hostname);
-    if (navigator.share && !local) { try { return await navigator.share({ title: w.name, text: `Workout: ${w.name}`, url }); } catch (e) { if (e.name === 'AbortError') return; } }
-    open(`<form class="stack"><h2>Share ${esc(w.name)}</h2>${local ? '<p class="note">The app is running only on this computer, so this link won’t open for other people until it’s put online.</p>' : '<p>Anyone with this link can see the workout and save a copy. Your notes and history aren’t included.</p>'}<label>Link<input id="shareUrl" readonly value="${esc(url)}"></label>${buttons('Copy link')}</form>`, async () => {
-      try { await navigator.clipboard.writeText(url); close(); toast('Link copied'); } catch { $('#shareUrl').select(); toast('Press and hold the link to copy it.'); }
-    });
+  share({ id }) {
+    const w = state.workouts.find((x) => x.id === id);
+    return sendLink({ title: w.name, text: `Workout: ${w.name}`, url: location.href.split('#')[0] + '#w=' + encodeWorkout(w, findEx), says: 'Anyone with this link can see the workout and save a copy. Your notes and history aren’t included.' });
   },
   paste() {
     open(`<form class="stack"><h2>Add from a link</h2><label>Workout link<input name="link" placeholder="Paste it here" autocomplete="off"></label>${buttons('Open')}</form>`, (f) => {
@@ -553,7 +556,7 @@ let picked = null;
 function picker({ title, top = '', has = [], like, done }) {
   picked = done;
   const row = (e) => { const no = has.includes(e.id); return `<button type="button" class="pick" data-act="choose" data-id="${e.id}" ${no ? 'disabled' : ''}>${still(e.anim)}<span>${esc(e.name)}<br><span class="soft small">${no ? 'Already in this workout' : muscles(e.anim)}</span></span></button>`; };
-  const near = like ? allEx().filter((e) => e.id !== like.exId && !has.includes(e.id) && alike(like, e)).sort((a, b) => alike(like, b) - alike(like, a)) : [];
+  const fit = (e) => alike(like, e) + (like.mode === 'cardio' && e.mode === 'cardio'), near = like ? allEx().filter((e) => e.id !== like.exId && !has.includes(e.id) && alike(like, e)).sort((a, b) => fit(b) - fit(a)) : [];
   const rows = (q) => (!q.trim() && near.length ? `<h3>Works the same muscles</h3>${near.map(row).join('')}<h3>Everything else</h3>${allEx().filter((e) => !near.includes(e)).map(row).join('')}` : allEx().filter((e) => e.name.toLowerCase().includes(q.trim().toLowerCase())).map(row).join('')) || '<p class="soft">No match. Make it a new exercise instead.</p>';
   open(`<form class="stack"><div class="head" style="margin:0"><h2>${esc(title)}</h2><button type="button" class="link" data-act="close">Cancel</button></div>${top}<button type="button" class="btn alt" data-act="newEx">Make a new exercise</button><label>Search<input id="q" autocomplete="off"></label><div id="picks">${rows('')}</div></form>`, () => {});
   $('#q').oninput = (e) => { $('#picks').innerHTML = rows(e.target.value); };

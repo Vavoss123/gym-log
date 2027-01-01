@@ -1,6 +1,6 @@
 // The lock: a black screen over a workout or run that ignores every tap until you slide the padlock across.
 import * as C from './calc.js';
-import { $, go, icon, state } from './core.js';
+import { current, $, go, icon, state } from './core.js';
 import { runFace } from './gps.js';
 
 const box = $('#lock');
@@ -9,7 +9,7 @@ export const lockBtn = (cls = 'round') => `<button id="lockit" class="${cls}" da
 
 /** What to show: the break or set that's counting down, or the total time. */
 function face(a) {
-  const now = Date.now(), total = C.clock(C.elapsed(a, now)), next = a.items.find((i) => i.sets.some((s) => !s.done));
+  const now = Date.now(), total = C.clock(C.elapsed(a, now)), next = a.items[current(a)];
   if (a.cd) return { label: a.cd.kind === 'work' ? a.items[a.cd.ei].name : 'Break', time: C.clock(C.remaining(a, now), true), note: `${a.pausedAt ? 'Paused at' : 'Total'} ${total}` };
   return { label: a.pausedAt ? 'Paused' : a.name, time: total, note: a.type === 'run' ? runFace(a) : next ? `Next: ${next.name}` : 'All sets done' };
 }

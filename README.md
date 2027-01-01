@@ -9,8 +9,8 @@ On iPhone, open it in Safari, then Share > Add to Home Screen.
 
 ## What it does
 
-- **Plans:** start a ready-made plan or build your own. Pick the days, times and length, and set the sets, reps and weight for every exercise. Run several plans at once and choose between their workouts on the days they share. Switch whenever you like: the old plan is saved with your place in it.
-- **Workouts:** total timer, a break timer you can set to any length, skip or turn off, moving figures that show the muscles working, and your own video links.
+- **Plans:** start a ready-made plan or build your own. Pick the days, times and length, and set the sets, reps and weight for every exercise. Run several plans at once and choose between their workouts on the days they share. Switch whenever you like: the old plan is saved with your place in it. Ready-made plans have their own link, such as [Toning and fitness](https://vavoss123.github.io/gym-log/#/plan/tpl-toning).
+- **Workouts:** total timer, a break timer you can set to any length, skip or turn off, moving figures that show the muscles working, and a how-to video on YouTube for many exercises. Add your own link to use that instead.
 - **Lock:** tap the padlock during a workout or run and the screen ignores taps until you slide it across.
 - **Change it as you go:** swap, add or remove an exercise during a workout without changing the saved one. Fix a finished workout later if you typed something wrong.
 - **Bests:** see when you beat your best, and get a suggested weight based on your last few sessions. It's a guide, so go by how you feel.
@@ -20,7 +20,7 @@ On iPhone, open it in Safari, then Share > Add to Home Screen.
 - **Muscles:** a front and back body map that heats up with what you've trained, for the last 7 days and all time, with a weekly score and a balance score.
 - **Progress:** graphs of your overall strength, endurance and cardio since you started, next to your body weight. Each workout is also compared with the last one, with charts for every lift and your runs.
 - **Calendar:** see, move or skip gym days, and add them to Google Calendar or any app that opens calendar files. This is a copy: change your plan and the app reminds you to update it.
-- **Reminders:** when a break is over, and on gym days. Phones can hold back reminders from web apps, so calendar alerts are the ones to rely on for exact times.
+- **Reminders:** a message drops down when a break is over or you reach your distance, and your phone notifies you if you're in another app. You also get one on gym days. Phones can hold back reminders from web apps, so calendar alerts are the ones to rely on for exact times.
 - **Sharing:** send a workout as a link. No accounts.
 
 Calories are estimates. Data stays in the browser it was entered in, so save a backup now and then. Shared workouts travel inside the link itself, without your notes or history.

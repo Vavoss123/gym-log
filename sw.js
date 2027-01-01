@@ -1,5 +1,5 @@
 // Offline copy of the app, plus reminders while it's closed. Change VERSION whenever any file changes.
-const VERSION = 'gym-3';
+const VERSION = 'gym-4';
 const FILES = ['./', 'index.html', 'styles.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge.png', ...['app', 'bests', 'bodymap', 'calc', 'charts', 'core', 'data', 'drafts', 'figures', 'fix', 'gps', 'lock', 'log', 'muscles', 'planner', 'schedule', 'share', 'store', 'track', 'trends'].map((f) => `js/${f}.js`)];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('gym-') && k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())));

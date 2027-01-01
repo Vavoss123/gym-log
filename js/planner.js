@@ -4,7 +4,7 @@ import { LIB, PLANS } from './data.js';
 import * as P from './schedule.js';
 import { cleanWorkout, newId } from './store.js';
 import { draftBox } from './drafts.js';
-import { $, buttons, close, commit, confirmBox, dlg, esc, fig, findEx, go, goal, gone, hooks, icon, keyText, km, needStats, open, playBtn, poster, slotName, state, still, store, timeText, toast, today, train, what, whenText } from './core.js';
+import { $, buttons, clipOf, close, commit, confirmBox, dlg, esc, fig, findEx, go, goal, gone, hooks, icon, keyText, km, needStats, open, playBtn, poster, sendLink, slotName, state, still, store, timeText, toast, today, train, what, whenText } from './core.js';
 
 /** `waiting` is a plan you left to make or change a workout for it. */
 let draft = null, waiting = null, tapped = new Set();
@@ -14,7 +14,8 @@ const planById = (id) => state.plans.find((p) => p.id === id);
 const SHORT = P.DAYS.map((d) => d.slice(0, 3));
 const TICK = '<svg class="tickmark" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l5 5L19 7"/></svg>';
 /** Your saved copy of a ready-made plan, if you haven't changed its days. */
-const copyOf = (t) => state.plans.find((p) => p.name === t.name && p.weeks === t.weeks && p.days.length === t.days.length && p.days.every((d, i) => d.dow === t.days[i].dow && d.wid === t.days[i].wid));
+const copyOf = (t) => state.plans.find((p) => isCopy(p, t));
+const isCopy = (p, t) => p.name === t.name && p.weeks === t.weeks && p.days.length === t.days.length && p.days.every((d, i) => d.dow === t.days[i].dow && d.wid === t.days[i].wid);
 const unused = () => PLANS.filter((t) => !copyOf(t));
 const perWeek = (p) => `${p.days.length} day${p.days.length === 1 ? '' : 's'} a week for ${p.weeks} week${p.weeks === 1 ? '' : 's'}`;
 /** One coloured band per training day, so the shape of the week shows at a glance. */
@@ -85,11 +86,13 @@ function plansView() {
 function planView(id) {
   const made = template(id), p = (made && copyOf(made)) || made || planById(id), t = p === made ? made : null, on = p && P.runOf(state, p.id), others = P.running(state).length;
   if (!p) return gone('That plan isn’t here any more.');
+  const share = `<button class="btn alt" data-act="sharePlan" data-id="${p.id}">${icon('share')}Share plan</button>`;
   return `<div class="bleed tall">${bands(p)}</div><a class="back" href="#/plans">All plans</a><h1>${esc(p.name)}</h1><p class="soft">${perWeek(p)}</p>${t ? `<p>${t.about}</p>` : ''}${p.at ? `<p class="note" style="margin-top:16px">Saved at week ${p.at} of ${p.weeks}. You can carry on from there.</p>` : ''}
     <div class="stack" style="margin-top:16px">${on ? `<p class="note">${progress(on)}</p>${stale()}<button class="btn big wide" data-act="calBox">Add to my calendar</button>` : `<button class="btn big wide" data-act="startPlan" data-id="${p.id}" ${p.days.length ? '' : 'disabled'}>${others ? 'Use this plan' : p.at ? 'Carry on with this plan' : 'Start this plan'}</button>`}
-    <div class="grid2"><button class="btn alt" data-act="customise" data-id="${p.id}">Customise</button>${on ? `<button class="btn alt" data-act="switchPlan" data-id="${p.id}">Switch plan</button>` : t ? '' : `<button class="btn alt danger" data-act="delPlan" data-id="${p.id}">Delete</button>`}</div>
+    <div class="grid2"><button class="btn alt" data-act="customise" data-id="${p.id}">Customise</button>${on ? `<button class="btn alt" data-act="switchPlan" data-id="${p.id}">Switch plan</button>` : t ? share : `<button class="btn alt danger" data-act="delPlan" data-id="${p.id}">Delete</button>`}</div>
+    ${!t && PLANS.some((x) => isCopy(p, x)) ? share : ''}
     ${on ? `<div class="row tight"><button class="link" data-act="stopPlan" data-id="${p.id}">Stop plan</button>${p.days.length ? `<button class="link" data-act="startPlan" data-id="${p.id}">Start again from week 1</button>` : ''}</div>` : ''}
-    <ul class="list">${p.days.map((d) => { const w = what(d.wid), has = d.wid === 'run' || state.workouts.some((x) => x.id === d.wid); return `<li class="dayline"><i class="c${w.color}"></i><div class="grow"><b>${P.DAYS[d.dow]}</b><br>${has ? `<a href="${d.wid === 'run' ? '#/run' : `#/workout/${d.wid}`}">${esc(w.name)}</a>` : esc(w.name)}<br><span class="soft small">${esc(w.says)}</span>${d.wid === 'run' ? '' : `<ul class="plain small">${(state.workouts.find((x) => x.id === d.wid) || LIB[d.wid]).items.map((i) => { const e = findEx(i.exId); return `<li><span>${esc(e.name)}</span><b>${goal(e, i)}</b></li>`; }).join('')}</ul>${t ? '' : `<a class="link" href="#/edit/${d.wid}">Edit sets, reps and weights</a>`}`}</div><span>${t ? '' : timeText(d.time)}</span></li>`; }).join('') || '<li>No training days yet.</li>'}</ul></div>`;
+    <ul class="list">${p.days.map((d) => { const w = what(d.wid), has = d.wid === 'run' || state.workouts.some((x) => x.id === d.wid); return `<li class="dayline"><i class="c${w.color}"></i><div class="grow"><b>${P.DAYS[d.dow]}</b><br>${has ? `<a href="${d.wid === 'run' ? '#/run' : `#/workout/${d.wid}`}">${esc(w.name)}</a>` : esc(w.name)}<br><span class="soft small">${esc(w.says)}</span>${d.wid === 'run' ? '' : `<ul class="plain small">${(state.workouts.find((x) => x.id === d.wid) || LIB[d.wid]).items.map((i) => { const e = findEx(i.exId), c = clipOf(i); return `<li>${c ? `<a class="watch" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(`${e.name}. ${c.text}`)}">${esc(e.name)}${icon('video')}</a>` : `<span>${esc(e.name)}</span>`}<b>${goal(e, i)}</b></li>`; }).join('')}</ul>${t ? '' : `<a class="link" href="#/edit/${d.wid}">Edit sets, reps and weights</a>`}`}</div><span>${t ? '' : timeText(d.time)}</span></li>`; }).join('') || '<li>No training days yet.</li>'}</ul></div>`;
 }
 function editPlanView(id) {
   draft = edits.open(id);
@@ -224,13 +227,19 @@ export function reminderSettings() {
   const on = allowed(), blocked = canNotify() && Notification.permission === 'denied';
   return `<section class="panel stack"><h2>Reminders</h2>
     ${!canNotify() ? `<p>${ios ? 'On iPhone, add this app to your Home Screen first. Then you can turn on notifications here.' : 'This browser can’t show notifications.'}</p>` : blocked ? '<p class="note">Notifications are blocked for this app. Allow them in your browser’s site settings, then come back.</p>'
-      : `<button class="switch" role="switch" aria-checked="${on}" id="notify" data-act="${on ? 'notifyOff' : 'notifyOn'}"><span>Notifications</span><i></i></button><p class="soft small">Tells you when a break is over while you’re in another app, and reminds you on gym days.</p>`}
-    <div><button class="link" data-act="tryBuzz">${icon('clock')}Test the buzz</button><p class="soft small" style="margin-top:8px">With the app open, your phone buzzes and beeps when a break ends or you reach your distance goal.</p></div>
+      : `<button class="switch" role="switch" aria-checked="${on}" id="notify" data-act="${on ? 'notifyOff' : 'notifyOn'}"><span>Notifications</span><i></i></button><p class="soft small">Tells you when a break is over while you’re in another app, and reminds you on gym days.</p>${on ? `<div><button class="link" data-act="tryNotify">${icon('clock')}Test a notification</button><p class="soft small" style="margin-top:8px">It comes 5 seconds later, so you can switch to another app first. If it stays in the tray and doesn’t drop down, open your phone’s settings, find notifications for this app or your browser, and turn on “Pop on screen”.</p></div>` : ''}`}
+    <div><button class="link" data-act="tryBuzz">${icon('clock')}Test the buzz</button><p class="soft small" style="margin-top:8px">With the app open, a message drops down and your phone buzzes and beeps when a break ends or you reach your distance goal.</p></div>
     <p class="soft small">Phones can hold back reminders from web apps. For one that’s always on time, put your gym times in your calendar.</p><button class="btn alt" data-act="calBox">Add gym times to your calendar</button></section>`;
 }
 
 // ---------- Actions ----------
 export const planActs = {
+  tryNotify() { toast('Switch to another app now. It comes in 5 seconds.'); setTimeout(async () => { if (!await notify('Break over', 'This is a test. Next: your next set.', 'test')) toast('It didn’t show. Check your phone’s notification settings.'); }, 5000); },
+  /** Ready-made plans are in everyone's copy of the app, so the link only has to name one. */
+  sharePlan({ id }) {
+    const p = template(id) || planById(id), t = PLANS.find((x) => x === p || isCopy(p, x));
+    return sendLink({ title: t.name, text: `Training plan: ${t.name}`, url: `${location.href.split('#')[0]}#/plan/${t.id}`, says: 'Anyone with this link can see the plan, watch its videos and start it. It’s the ready-made version, without any changes you’ve made.' });
+  },
   newPlan() { go('#/editplan/' + (edits.started() || edits.add({ id: newId(), isNew: true, name: '', weeks: 8, days: [] })).id); },
   leaveDraft() { waiting = draft.id; },
   customise({ id }) {
