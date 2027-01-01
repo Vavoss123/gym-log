@@ -1,5 +1,5 @@
 // Pure maths: calories, timers, lifts, units. Storage units are kg, metres, ms.
-import { paired, removeItem } from './superset.js';
+import { left, paired, removeItem } from './superset.js';
 
 export const LB = 0.45359237, MILE = 1609.344;
 export const EFFORT = {
@@ -55,12 +55,21 @@ export function swapItem(a, n, item, sets) {
   const old = a.items[n], done = old.sets.filter((s) => s.done), next = { ...item, sets: blanks(sets ?? Math.max(1, old.sets.length - done.length)) };
   if (a.cd?.kind === 'work' && a.cd.ei === n) a.cd = null;
   const pair = paired(a.items, n);
+  delete old.skip;
   if (!done.length) { a.items[n] = { ...next, ...(old.join && { join: true }), ...(pair && { rest: old.rest }) }; return n; }
   old.sets = done;
   if (pair) { next.join = true; next.rest = old.rest; }
   a.items.splice(n + 1, 0, next);
   if (a.cd?.ei > n) a.cd.ei++;
   return n + 1;
+}
+/** Skips what's left of an exercise, or puts it back. Sets already done stay either way. */
+export function skipItem(a, n) {
+  const i = a.items[n];
+  if (i.skip) { delete i.skip; return false; }
+  i.skip = true;
+  if (a.cd && ((a.cd.kind === 'work' && a.cd.ei === n) || !a.items.some(left))) a.cd = null;
+  return true;
 }
 /** Takes out what's left of an exercise. Sets already done stay. */
 export function dropItem(a, n) {

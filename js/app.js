@@ -19,7 +19,8 @@ import { measure, measureActs } from './measure.js';
 import { planned, tally, worksOf } from './muscles.js';
 import { playerActs, videoLink } from './player.js';
 import { monthView, paintMonth, summaryActs } from './summary.js';
-import { groups, joinItems, lastOf, midRound, moveItem, paired, removeItem, split, tidy } from './superset.js';
+import { planDoses, remindDoses, suppActs, suppViews } from './supps.js';
+import { groups, joinItems, lastOf, left as unfinished, midRound, moveItem, paired, removeItem, split, tidy } from './superset.js';
 import { watchUpdates } from './update.js';
 import { forgetWorkout, inPlans, mirror, notify, planActs, planDrafting, planInput, planViews, remind, reminderSettings, resetPlanDraft } from './planner.js';
 
@@ -37,7 +38,7 @@ const usualRest = (mode) => (mode === 'cardio' ? 0 : state.prefs.rest ?? 90);
 
 // ---------- Shared pieces ----------
 /** Progress through a workout as a loaded bar: one plate per exercise, filling as sets are ticked. */
-const barbell = (items) => `<div class="bar" aria-hidden="true">${items.map((i) => `<span class="plate-side" style="--fill:${(100 * i.sets.filter((s) => s.done).length) / i.sets.length}%;height:${Math.min(100, 38 + i.sets.length * 12)}%"></span>`).join('')}</div>`;
+const barbell = (items) => `<div class="bar" aria-hidden="true">${items.filter((i) => !i.skip || i.sets.some((s) => s.done)).map((i) => `<span class="plate-side" style="--fill:${i.skip ? 100 : (100 * i.sets.filter((s) => s.done).length) / i.sets.length}%;height:${Math.min(100, 38 + i.sets.length * 12)}%"></span>`).join('')}</div>`;
 const video = (url, text, more) => (S.safeUrl(url) ? videoLink(S.safeUrl(url), text, more) : '');
 const clip = (i, name, at) => { const c = clipOf(i); return c ? video(c.url, c.text, { name, ex: i.exId, at }) : ''; };
 /** What a video belongs to: w:workout:n for a saved workout, d:n in the editor, a:n in the workout you're doing. Without n it's the whole workout's. */
@@ -55,7 +56,7 @@ const exRows = (w, find = findEx, saved = false) => grouped(w.items, (i, n, pair
 
 // ---------- Views ----------
 const views = {
-  ...planViews, ...fixViews,
+  ...planViews, ...fixViews, ...suppViews,
   workouts: () => `<div class="head"><h1>Workouts</h1><button class="btn" data-act="new" aria-label="New workout">${icon('plus')}New</button></div>${train('workouts')}
     <div class="stack">${planDrafting() ? `<p class="note">You’re partway through a plan. <a href="#/editplan/${planDrafting().id}">Back to your plan</a></p>` : ''}
     ${edits.unsaved().map((d) => `<p class="note">You have unsaved changes to “${esc(d.name || 'New workout')}”. <a href="#/edit/${esc(d.id)}">Keep editing</a></p>`).join('')}${needStats()}</div>
@@ -97,7 +98,7 @@ const views = {
     if (!a || a.type !== 'workout') return gone('No workout running.');
     const cur = current(a), w = state.workouts.find((x) => x.id === a.wid);
     return `<div class="live c${a.color}"><div class="clockhead ${a.pausedAt ? 'paused' : ''}"><div class="clocks"><div class="grow"><div class="total" data-total></div><p class="soft small">${a.pausedAt ? 'Paused' : 'Total time'}<span data-kcal></span></p></div><button id="pause" class="round big" data-act="pause" aria-label="${a.pausedAt ? 'Resume' : 'Pause'}">${icon(a.pausedAt ? 'play' : 'pause')}</button><button class="btn" data-act="finish">Finish</button></div><div class="barrow">${barbell(a.items)}${lockBtn()}</div></div>
-      <div class="stack"><h1>${esc(a.name)}</h1>${musicFor(a.wid) ? `<div>${musicFor(a.wid)}</div>` : ''}${weekNote(a.wid)}${said(w?.note)}${lastNote(a.wid)}${needStats()}<div class="boxes">${grouped(a.items, (i, n) => exercise(i, n, cur), (html, from) => superset(html, 'splitLive', from))}</div>
+      <div class="stack"><h1>${esc(a.name)}</h1><div class="row"><button class="link" id="changeLive" data-act="changeLive">${icon('swap')}Change this session</button>${musicFor(a.wid) || ''}</div>${weekNote(a.wid)}${said(w?.note)}${lastNote(a.wid)}${needStats()}<div class="boxes">${grouped(a.items, (i, n) => exercise(i, n, cur), (html, from) => superset(html, 'splitLive', from))}</div>
       <button class="btn alt wide" id="addLive" data-act="addLive">${icon('plus')}Add exercise</button><button class="btn big wide" data-act="finish">Finish workout</button><div><button class="link danger" data-act="abandon">${icon('trash')}Discard this workout</button></div></div></div>`;
   },
 
@@ -134,6 +135,7 @@ const views = {
     return `<h1>You</h1><div class="stack" style="margin-top:16px">
       <div class="grid2"><div class="field">Weight and height<div class="seg">${unit('weight', 'kg', 'kg, cm')}${unit('weight', 'lb', 'lb, ft')}</div></div><div class="field">Distance<div class="seg">${unit('dist', 'km', 'km')}${unit('dist', 'mi', 'miles')}</div></div></div>
       <section class="panel row ends"><div><h2>Usual break</h2><p class="soft small">${usualRest() ? `${C.clock(usualRest() * 1000)} between sets` : 'No break between sets'}</p></div><button class="link" id="usual" data-act="usualBreak">${icon('clock')}Change</button></section>
+      <section class="panel row ends"><div><h2>Supplements</h2><p class="soft small">${state.supps.length ? `${state.supps.length} added` : 'Reminders, and a list to tick off'}</p></div><a class="link" href="#/supplements">${state.supps.length ? 'Open' : `${icon('plus')}Add`}</a></section>
       <form class="panel stack" data-form="profile">
       ${lb ? `<div class="grid2"><label>Height, feet<input name="ft" inputmode="numeric" value="${inches ? Math.floor(inches / 12) : ''}"></label><label>inches<input name="in" inputmode="numeric" value="${inches ? inches % 12 : ''}"></label></div>` : `<label>Height (cm)<input name="cm" inputmode="decimal" value="${p.heightCm ? Math.round(p.heightCm * 10) / 10 : ''}"></label>`}
       <label>Weight (${wu()})<input name="kg" inputmode="decimal" value="${w ? C.fmtWeight(w, wu()) : ''}"></label>
@@ -169,7 +171,9 @@ const hint = (i, k) => { const last = lastSets(i.exId), p = last[Math.min(k, las
 /** The exercise you're on: the first with a set still to do. */
 /** The break after an exercise. In a superset it's the one at the end of the round. */
 const restOf = (n) => state.active.items[lastOf(state.active.items, +n)].rest;
-const unfinished = (i) => i.sets.some((s) => !s.done);
+const ONLY_NOW = 'Only this session changes. Your saved workout stays the same.';
+const skipText = (i) => { const did = i.sets.filter((s) => s.done).length; return did ? `${did} of ${i.sets.length} sets done, the rest skipped` : 'Skipped for this session'; };
+const toCard = (n) => document.getElementById('h' + n)?.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' });
 /** An exercise as it goes into a running workout, before its sets. */
 const live = (e, o) => ({ ...e, exId: e.id, targetW: null, video: '', ...o });
 /** Does the saved workout have this exercise too? If not, it was swapped in or added for today. */
@@ -196,6 +200,7 @@ const superset = (html, act, n) => `<section class="super" aria-label="Superset"
 function exercise(i, n, cur) {
   const did = i.sets.filter((s) => s.done).length, all = did === i.sets.length, show = opened.get(n) ?? n === cur, name = esc(i.name), won = recordNow(i), best = bests().best.get(keyFor(i));
   const head = `<h2 class="exhead"><button id="h${n}" data-act="toggleEx" data-n="${n}" aria-expanded="${show}">${show ? fig(i.anim) : still(i.anim)}<span class="grow">${name}<span class="soft small">${goal(i, { sets: i.sets.length, reps: i.target, low: i.low, weight: i.targetW })}${won && !show ? '. New best' : ''}</span></span><span class="count">${all ? TICK : `${did}/${i.sets.length}`}</span></button></h2>`;
+  if (i.skip) return `<section class="panel box skipped"><div class="row"><h2 class="exhead row grow" id="h${n}">${still(i.anim)}<span class="grow">${name}<span class="soft small">${skipText(i)}</span></span></h2><button class="link" id="sk${n}" data-act="skipEx" data-n="${n}" aria-label="Put ${name} back">Put back</button></div></section>`;
   if (!show) return `<section class="panel box ${all ? 'finished' : ''}">${head}</section>`;
   const last = lastSets(i.exId), wt = i.mode === 'weight', time = i.mode === 'time', cardio = i.mode === 'cardio', flat = cardio && FLAT.has(i.anim), next = i.sets.findIndex((s) => !s.done), kind = wt || flat ? '' : cardio ? 'run' : time ? 'solo' : 'nowt';
   const field = (k, key, label, value, hintText = '') => `<input id="${key}${n}-${k}" data-set="${n},${k}" data-k="${key}" inputmode="${key === 'r' ? 'numeric' : 'decimal'}" autocomplete="off" aria-label="${name} set ${k + 1}, ${label}" value="${value}" placeholder="${hintText}">`;
@@ -206,7 +211,7 @@ function exercise(i, n, cur) {
         : `${wt ? field(k, 'w', `weight in ${wu()}`, s.w === null ? '' : C.fmtWeight(s.w, wu()), h.w === null ? '' : C.fmtWeight(h.w, wu())) : ''}${field(k, 'r', time ? 'seconds' : 'reps', s.r ?? '', h.r)}`}
       ${time ? `<button id="g${n}-${k}" class="tick go" data-act="work" data-n="${n}" data-s="${k}" aria-label="Time ${name} set ${k + 1}">${icon('play')}</button>` : ''}
       <button id="t${n}-${k}" class="tick ${just === `${n}-${k}` ? 'pop' : ''}" data-act="tick" data-n="${n}" data-s="${k}" aria-pressed="${s.done}" aria-label="${name} set ${k + 1} done">${TICK}</button></div>`; }).join('')}
-    <div class="row chips">${cardio && next >= 0 ? `<button class="link" id="go${n}" data-act="work" data-n="${n}" data-s="${next}">${icon('play')}Start timer</button>` : ''}<button class="link" id="add${n}" data-act="addSet" data-n="${n}">${icon('plus')}Add set</button>${i.sets.length > 1 && !i.sets.at(-1).done ? `<button class="link" id="cut${n}" data-act="cutSet" data-n="${n}">${icon('minus')}Remove set</button>` : ''}${platesBtn(i, n, all ? null : nextWeight(i))}<button class="link" id="br${n}" data-act="breakTime" data-n="${n}">${icon('clock')}${restOf(n) ? `Break ${C.clock(restOf(n) * 1000)}` : 'No break'}</button>${all || paired(state.active.items, n) || state.active.items.filter(unfinished).length < 2 ? '' : `<button class="link" id="jn${n}" data-act="joinLive" data-n="${n}">${icon('link')}Superset</button>`}${all ? '' : `<button class="link" id="sw${n}" data-act="swapEx" data-n="${n}">${icon('swap')}Swap or remove</button>`}${i.note || noting.has(n) || !inSaved(i) ? '' : `<button class="link" id="nt${n}" data-act="noteEx" data-n="${n}">${icon('note')}Add note</button>`}</div>
+    <div class="row chips">${cardio && next >= 0 ? `<button class="link" id="go${n}" data-act="work" data-n="${n}" data-s="${next}">${icon('play')}Start timer</button>` : ''}<button class="link" id="add${n}" data-act="addSet" data-n="${n}">${icon('plus')}Add set</button>${i.sets.length > 1 && !i.sets.at(-1).done ? `<button class="link" id="cut${n}" data-act="cutSet" data-n="${n}">${icon('minus')}Remove set</button>` : ''}${platesBtn(i, n, all ? null : nextWeight(i))}<button class="link" id="br${n}" data-act="breakTime" data-n="${n}">${icon('clock')}${restOf(n) ? `Break ${C.clock(restOf(n) * 1000)}` : 'No break'}</button>${all || paired(state.active.items, n) || state.active.items.filter(unfinished).length < 2 ? '' : `<button class="link" id="jn${n}" data-act="joinLive" data-n="${n}">${icon('link')}Superset</button>`}${all ? '' : `<button class="link" id="sw${n}" data-act="swapEx" data-n="${n}">${icon('swap')}Replace</button><button class="link" id="sk${n}" data-act="skipEx" data-n="${n}" aria-label="Skip ${name}">${icon('next')}Skip</button>`}${i.note || noting.has(n) || !inSaved(i) ? '' : `<button class="link" id="nt${n}" data-act="noteEx" data-n="${n}">${icon('note')}Add note</button>`}</div>
     ${i.note || noting.has(n) ? noteBox('item:' + n, 'Note, kept for next time', i.note, cardio ? 'Speed, incline settings…' : 'Seat height, grip, cues…') : ''}</section>`;
 }
 
@@ -224,7 +229,7 @@ function renderDock(route) {
     }
     return;
   }
-  const here = { workout: 'workouts', edit: 'workouts', plans: 'workouts', plan: 'workouts', editplan: 'workouts', run: 'workouts', shared: 'workouts', sharedplan: 'workouts', done: 'today', fix: 'progress', month: 'progress' }[route] || route;
+  const here = { workout: 'workouts', edit: 'workouts', plans: 'workouts', plan: 'workouts', editplan: 'workouts', run: 'workouts', shared: 'workouts', sharedplan: 'workouts', done: 'today', supplements: 'today', fix: 'progress', month: 'progress' }[route] || route;
   dock.innerHTML = (a && !(a.type === 'run' && route === 'run') ? `<a class="resume" href="${a.type === 'run' ? '#/run' : '#/active'}"><span>Back to ${a.type === 'run' ? 'your run' : esc(a.name)}</span><b data-total></b></a>` : newer && !a ? '<button class="resume" id="newer" data-act="updateApp"><span>New version ready</span><b>Update</b></button>' : '')
     + `<nav aria-label="Main">${NAV.map(([k, t, d]) => `<a href="#/${k}" ${k === here ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</a>`).join('')}</nav>`;
 }
@@ -266,7 +271,7 @@ function render() {
 const seen = new IntersectionObserver((l) => { for (const e of l) e.isIntersecting ? e.target.unpauseAnimations() : e.target.pauseAnimations(); });
 function watchFigures() { seen.disconnect(); for (const f of app.querySelectorAll('.figure')) if (f.querySelector('animate')) seen.observe(f); }
 hooks.render = render;
-hooks.saved = mirror;
+hooks.saved = () => { mirror(); planDoses(); };
 hooks.pick = (o) => picker(o);
 hooks.reached = (m) => { beep(); tell(`${km(m)} done`, 'Keep going, or finish your run.', 'goal', '#/run'); };
 function paint() {
@@ -307,10 +312,12 @@ function tickClock() {
 }
 setInterval(tickClock, 250);
 setInterval(remind, 20000);
+setInterval(() => remindDoses(tell), 20000);
+setTimeout(() => remindDoses(tell), 1500);
 
-const allDone = (a) => a.items.every((i) => i.sets.every((s) => s.done));
+const allDone = (a) => !a.items.some(unfinished);
 /** An exercise closes itself when its last set is done. */
-function settle(n) { if (state.active.items[n].sets.every((s) => s.done)) opened.delete(+n); }
+function settle(n) { if (!unfinished(state.active.items[n])) opened.delete(+n); }
 /** Counts down the break that belongs to exercise `n`, if it has one. Partway through a superset there's none, unless you ask for it. */
 function startBreak(n, from = Date.now(), asked = false) {
   const a = state.active, ms = restOf(n) * 1000;
@@ -341,7 +348,7 @@ async function wake() {
 }
 /** Another window of the app may have saved something, or finished the workout that's open here. */
 function catchUp() { if (sync()) { if (dlg.open) { close(); toast('Updated from your other window.'); } render(); } }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') catchUp(); tickClock(); wake(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') catchUp(); tickClock(); wake(); remindDoses(tell); });
 addEventListener('pageshow', catchUp);
 
 // ---------- Actions ----------
@@ -353,7 +360,7 @@ function begin(next, hash) {
 const remove = (key, id, title, text) => confirmBox(title, text, 'Delete', () => { state[key] = state[key].filter((x) => x.id !== id); if (key === 'workouts') { forgetWorkout(id); edits.drop(id); } commit(); if (key === 'workouts') go('#/workouts', true); else render(); });
 
 const act = {
-  ...planActs, ...logActs, ...fixActs, ...lockActs, ...gpsActs, ...measureActs, ...summaryActs, ...barActs((n) => nextWeight(state.active.items[n])),
+  ...planActs, ...logActs, ...fixActs, ...lockActs, ...gpsActs, ...measureActs, ...suppActs, ...summaryActs, ...barActs((n) => nextWeight(state.active.items[n])),
   ...codeActs,
   updateApp() {
     const update = () => { try { sessionStorage.setItem('updated', '1'); } catch { /* it updates without saying so */ } $('#newer b').textContent = 'Updating…'; location.reload(); };
@@ -449,30 +456,45 @@ const act = {
     const cur = current(a);
     if (x.done && cur >= 0 && (!unfinished(i) || (cur !== +n && paired(a.items, +n)))) act.showNext();
   },
-  showNext() { document.getElementById('h' + current(state.active))?.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' }); },
+  showNext() { toCard(current(state.active)); },
   /** Just for today, like the other changes you make during a workout. */
   joinLive({ n }) {
     const { items } = state.active;
-    pairBox(items.map((i) => ({ ...i, off: !unfinished(i) })), [+n], '<p>Just for today. Your saved workout stays the same.</p>', (which) => {
+    pairBox(items.map((i) => ({ ...i, off: !unfinished(i) })), [+n], `<p>${ONLY_NOW}</p>`, (which) => {
       const a = state.active, to = joinItems(a.items, which);
       if (a.cd) a.cd.ei = a.cd.kind === 'break' ? lastOf(a.items, to[a.cd.ei]) : to[a.cd.ei];
       moveCards((k) => to[k]); commit(); render(); toast('Superset made');
     });
   },
   splitLive({ n }) { split(state.active.items, +n); commit(); render(); },
-  swapEx({ n }) {
+  /** Everything in this session in one list, to skip, replace or add to. */
+  changeLive() {
+    const a = state.active, top = dlg.open ? dlg.scrollTop : 0;
+    open(`<form class="stack"><div class="head tight"><h2>Change this session</h2><button class="link">Done</button></div><p>${ONLY_NOW}</p>
+      <ul class="list">${a.items.map((i, n) => { const on = unfinished(i), did = i.sets.filter((s) => s.done).length, name = esc(i.name); return `<li class="ex ${i.skip ? 'skipped' : ''}">${still(i.anim)}<div class="grow"><h3>${name}</h3><p class="soft small">${i.skip ? skipText(i) : on ? (did ? `${did} of ${i.sets.length} sets done` : `${i.sets.length} set${i.sets.length === 1 ? '' : 's'}`) : 'Done'}</p>${on || i.skip ? `<div class="row chips"><button type="button" class="link" id="lsw${n}" data-act="swapEx" data-n="${n}" data-list="1" aria-label="Replace ${name}">${icon('swap')}Replace</button><button type="button" class="link" id="lsk${n}" data-act="skipEx" data-n="${n}" data-list="1" aria-label="${i.skip ? `Put ${name} back` : `Skip ${name}`}">${i.skip ? 'Put back' : `${icon('next')}Skip`}</button></div>` : ''}</div></li>`; }).join('')}</ul>
+      <button type="button" class="btn alt wide" data-act="addLive">${icon('plus')}Add exercise</button></form>`, close);
+    dlg.scrollTop = top;
+  },
+  skipEx({ n, list }) {
+    const a = state.active, i = a.items[n], off = C.skipItem(a, +n);
+    if (off) opened.delete(+n); else opened.set(+n, true);
+    commit(); render(); toast(off ? `${i.name} skipped for this session` : `${i.name} is back in`);
+    if (list) { act.changeLive(); document.getElementById('lsk' + n).focus({ preventScroll: true }); } else if (off && current(a) >= 0) act.showNext();
+  },
+  swapEx({ n, list }) {
     const { items, wid } = state.active, i = items[n], did = i.sets.some((s) => s.done), not = (x) => !items.some((y) => y.exId === x.exId);
     // What the plan offers in its place, or the exercise this one took the place of.
     const also = [...thisWeek(wid, othersFor(wid, i.exId)), ...(inSaved(i) ? [] : thisWeek(wid, state.workouts.find((w) => w.id === wid)?.items || []).filter((x) => othersFor(wid, x.exId).some((o) => o.exId === i.exId)))].filter(not);
     if (did && items.length >= 40) return toast('40 exercises is the most.');
     picker({
-      title: `Swap ${i.name}`, like: i, also, has: items.map((x) => x.exId),
-      top: `<p>Just for today. Your saved workout stays the same.${did ? ' The sets you’ve done are kept.' : ''}</p>${items.length > 1 || did ? `<button type="button" class="btn danger" data-act="takeOut" data-n="${n}">${icon('trash')}${did ? 'Skip the sets that are left' : 'Take it out for today'}</button>` : ''}`,
+      title: `Replace ${i.name}`, like: i, also, has: items.map((x) => x.exId),
+      top: `<p>${ONLY_NOW}${did ? ' The sets you’ve done are kept.' : ''}</p>${items.length > 1 && !did ? `<button type="button" class="btn danger" data-act="takeOut" data-n="${n}">${icon('trash')}Remove it from this session</button>` : ''}`,
       done(e, x) {
         const same = e.mode === i.mode || !(isTimed(e.mode) || isTimed(i.mode)), a = state.active;
         const at = C.swapItem(a, +n, live(e, x ? { rest: x.rest, target: x.reps, ...(x.low && { low: x.low }), targetW: x.weight ?? null, video: x.video, ...(x.note && { note: x.note }) } : { rest: same ? i.rest : usualRest(e.mode), target: same ? i.target : usual(e.mode), ...(same && i.low && { low: i.low }) }), x ? (did ? undefined : x.sets) : e.mode === 'cardio' ? 1 : i.mode === 'cardio' ? 3 : undefined);
         if (at === +n) noting.delete(at); else { moveCards((k) => (k >= at ? k + 1 : k)); opened.delete(+n); opened.set(at, true); }
-        commit(); render(); toast(`Swapped to ${e.name}`);
+        commit(); render(); toast(`Replaced with ${e.name}`);
+        if (list) { opened.set(at, true); render(); toCard(at); }
       },
     });
   },
@@ -481,15 +503,15 @@ const act = {
     C.dropItem(a, +n); close();
     if (a.items.length < before) moveCards((k) => (k === +n ? null : k > n ? k - 1 : k)); else settle(n);
     if (allDone(a)) a.cd = null;
-    commit(); render(); toast(a.items.length < before ? `${name} taken out for today` : `Skipped the rest of ${name}`);
+    commit(); render(); toast(a.items.length < before ? `${name} removed from this session` : `Skipped the rest of ${name}`);
   },
   addLive() {
     const { items } = state.active;
     if (items.length >= 40) return toast('40 exercises is the most.');
-    picker({ title: 'Add exercise', has: items.map((x) => x.exId), top: '<p>Just for today. Your saved workout stays the same.</p>', done(e) {
+    picker({ title: 'Add exercise', has: items.map((x) => x.exId), top: `<p>${ONLY_NOW}</p>`, done(e) {
       const at = C.addItem(state.active, live(e, { rest: usualRest(e.mode), target: usual(e.mode) }), e.mode === 'cardio' ? 1 : 3);
       opened.set(at, true); commit(); render(); toast(`${e.name} added`);
-      document.getElementById('h' + at).scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' });
+      toCard(at);
     } });
   },
   useWeight({ n, w }) { const i = state.active.items[n]; i.targetW = +w; for (const s of i.sets) if (!s.done) s.w = null; commit(); render(); toast(`${i.name} set to ${kg(+w)}`); },
@@ -535,7 +557,7 @@ const act = {
   skip() { state.active.cd = null; commit(); render(); },
   abandon() { confirmBox('Discard it?', 'The time and anything you logged will be lost.', 'Discard', () => { state.active = null; commit(); go(route === 'run' ? '#/run' : '#/today', true); }); },
   finish() {
-    const a = state.active, sets = a.items.flatMap((i) => i.sets), done = sets.filter((s) => s.done).length, typed = sets.filter((s) => !s.done && (s.w !== null || s.r !== null || s.d)).length;
+    const a = state.active, sets = a.items.flatMap((i) => (i.skip ? i.sets.filter((s) => s.done) : i.sets)), done = sets.filter((s) => s.done).length, typed = sets.filter((s) => !s.done && (s.w !== null || s.r !== null || s.d)).length;
     open(`<form class="stack"><h2>Finish workout</h2><p>${done} of ${sets.length} sets ticked. Only ticked sets are saved.</p>${typed ? `<p class="note">You filled in ${typed} set${typed === 1 ? '' : 's'} without ticking ${typed === 1 ? 'it' : 'them'}.</p>` : ''}<label>Total time<input name="time" value="${C.clock(C.elapsed(a, Date.now()))}"></label><p class="soft small">Change this if you forgot to stop the timer.</p>${buttons('Save workout')}</form>`, (f) => {
       const ms = C.parseDuration(f.time);
       if (!ms || ms > 8.64e7) return toast('Enter the time like 45:00.');

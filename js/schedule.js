@@ -165,7 +165,7 @@ export function toIcs({ series, singles }, { lead, now, url }) {
     const [a, b] = range(e);
     L.push('BEGIN:VEVENT', `UID:${e.uid}@gym-log`, `DTSTAMP:${utc(now)}`, `SEQUENCE:${Math.floor(now / 60000)}`, `DTSTART:${a}`, `DTEND:${b}`, `SUMMARY:${text(e.title)}`, `DESCRIPTION:${text(url)}`);
     if (e.dows) {
-      L.push(`RRULE:FREQ=WEEKLY;BYDAY=${BY[e.dows[0]]};UNTIL=${stamp(fromKey(e.until, '23:59'))}`);
+      L.push(`RRULE:FREQ=WEEKLY;BYDAY=${e.dows.map((d) => BY[d]).join(',')};UNTIL=${stamp(fromKey(e.until, '23:59'))}`);
       if (e.skips.length) L.push(`EXDATE:${e.skips.map((k) => stamp(fromKey(k, e.time))).join(',')}`);
     }
     L.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${text(e.title)}`, `TRIGGER:-PT${lead}M`, 'END:VALARM', 'END:VEVENT');

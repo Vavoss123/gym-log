@@ -1,6 +1,8 @@
 // Supersets: exercises done one after the other, with one break at the end of the round.
 // An exercise with `join` belongs with the one above it. The last one's break is the break for all of them.
-const left = (i) => i.sets.some((s) => !s.done), done = (i) => i.sets.filter((s) => s.done).length;
+/** Still to do? Not once every set is done, or you've skipped it for this session. */
+export const left = (i) => !i.skip && i.sets.some((s) => !s.done);
+const done = (i) => i.sets.filter((s) => s.done).length;
 
 /** [first, after last] of the superset exercise n is in. Just itself if it isn't in one. */
 export function groupOf(items, n) {

@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { advise, grow, keyFor, record, records } from '../js/bests.js';
-import { addItem, dropItem, swapItem, LB } from '../js/calc.js';
+import { addItem, dropItem, skipItem, swapItem, LB } from '../js/calc.js';
+import { left, midRound, nextIn } from '../js/superset.js';
+import { sanitizeState } from '../js/store.js';
 
 const DAY = 86400000, S = (...l) => l.map(([w, r]) => ({ w, r })), ses = (id, day, ...items) => ({ id, t: day * DAY, items: items.map(([exId, mode, sets]) => ({ exId, name: exId, mode, sets })) });
 const kinds = (r, id) => (r.won.get(id) || []).map((x) => x.kind);
@@ -65,4 +67,20 @@ test('taking an exercise out keeps what you did', () => {
   const a = live(); a.cd = { kind: 'break', ei: 2 }; dropItem(a, 0); assert.deepEqual(a.items.map((i) => i.exId), ['b', 'c']); assert.equal(a.cd.ei, 1); dropItem(a, 1); assert.equal(a.cd, null);
   const b = live(); b.items[0].sets[1].done = true; dropItem(b, 0); assert.equal(b.items.length, 3); assert.equal(b.items[0].sets.length, 1);
   assert.equal(addItem(b, { exId: 'z' }, 2), 3); assert.equal(b.items[3].sets.length, 2);
+});
+
+test('skipping an exercise keeps it to put back, with its sets', () => {
+  const s = (...d) => ({ rest: 60, sets: d.map((done) => ({ w: 1, r: 1, done: !!done })) }), a = { cd: { kind: 'work', ei: 1, si: 0 }, items: [s(1, 0), s(0, 0), s(0)] };
+  assert.equal(skipItem(a, 1), true); assert.equal(a.cd, null, 'its timer stops'); assert.deepEqual(a.items.map(left), [true, false, true]); assert.equal(a.items[1].sets.length, 2);
+  a.cd = { kind: 'break', ei: 0 }; skipItem(a, 0); assert.ok(a.cd, 'a break carries on while there’s more to do'); assert.equal(a.items[0].sets[0].done, true); skipItem(a, 2); assert.equal(a.cd, null, 'but not when nothing’s left');
+  assert.equal(skipItem(a, 1), false); assert.deepEqual(a.items.map(left), [false, true, false]); assert.ok(!('skip' in a.items[1]));
+  swapItem(a, 0, { exId: 'n' }); assert.deepEqual(a.items.map((i) => !!i.skip), [false, false, false, true], 'replacing one brings it back in'); assert.deepEqual(a.items.slice(0, 2).map((i) => i.sets.length), [1, 1]);
+});
+test('a superset goes round without the skipped one', () => {
+  const s = (join, skip) => ({ ...(join && { join }), ...(skip && { skip }), sets: [{ done: false }, { done: false }] }), l = [s(), s(true, true), s(true)];
+  assert.equal(nextIn(l, 0), 2); assert.equal(midRound(l, 0), true); l[2].skip = true; assert.equal(midRound(l, 0), false); assert.equal(nextIn(l, 0), 0);
+});
+test('a skip is remembered if the app closes, and only in the session', () => {
+  const item = { exId: 'bench', name: 'Bench', mode: 'weight', sets: [{}] }, s = sanitizeState({ active: { type: 'workout', startedAt: 1, items: [{ ...item, skip: true }, { ...item, skip: 'yes' }] }, workouts: [{ id: 'w', name: 'W', items: [{ exId: 'bench', sets: 3, reps: 8, skip: true }] }] });
+  assert.deepEqual(s.active.items.map((i) => i.skip), [true, undefined]); assert.ok(!('skip' in s.workouts[0].items[0]));
 });

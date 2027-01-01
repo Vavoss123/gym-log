@@ -10,7 +10,8 @@ import { cleanWorkout, newId } from './store.js';
 import { draftBox } from './drafts.js';
 import { monthReady } from './summary.js';
 import { videoLink } from './player.js';
-import { $, about, buttons, clipOf, close, commit, confirmBox, dlg, esc, faceOf, fig, findEx, go, goal, gone, hooks, icon, keyText, km, mergeExercises, musicBtn, needStats, open, playBtn, poster, RUN, saveFile, sendCode, sendLink, slotName, state, still, store, thisWeek, timeText, toast, today, train, what, whenText } from './core.js';
+import { suppCard } from './supps.js';
+import { $, about, allowed, android, buttons, canNotify, clipOf, close, commit, confirmBox, dlg, esc, faceOf, fig, findEx, giveCalendar, go, goal, gone, hooks, icon, ios, keyText, km, mergeExercises, musicBtn, needStats, open, playBtn, poster, RUN, sendCode, sendLink, slotName, state, still, store, thisWeek, timeText, toast, today, train, what, whenText } from './core.js';
 
 /** `waiting` is a plan you left to make or change a workout for it. */
 let draft = null, waiting = null, tapped = new Set();
@@ -72,10 +73,10 @@ function todayView() {
   }
   return `<div class="head">${moment()}<p class="soft">${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}</p></div>
     <div class="bleed">${hero}</div>${weekStrip()}
-    <div class="stack">${stale()}
+    <div class="stack">${suppCard()}${stale()}
     <div class="facts"><div><b>${logged.length}${planned.length ? `<small>/${total}</small>` : ''}</b>sessions this week</div><div><b>${Math.round(sum('ms') / 60000)}</b>minutes</div><div><b>${Math.round(sum('kcal'))}</b>kcal, estimated</div></div>${monthReady()}${backupNote()}
     ${plans.map((r) => [r.plan, P.weekOf(r, t)]).filter(([, week]) => week).map(([p, week]) => `<a class="rowlink" href="#/plan/${p.id}"><span class="row ends"><b>${esc(p.name)}</b><span class="soft small">Week ${week} of ${p.weeks}${guideOf(p) ? `. ${phaseAt(week).focus}` : ''}</span></span><span class="meter" aria-hidden="true"><i style="width:${(100 * week) / p.weeks}%"></i></span></a>`).join('')}
-    ${needStats()}<div class="grid2"><a class="btn alt" href="#/workouts">Other workout</a><button class="btn alt" data-act="begin" data-wid="run">Start a run</button></div></div>`;
+    ${needStats()}<div class="grid2"><a class="btn alt" href="#/workouts">Other workout</a><button class="btn alt" data-act="begin" data-wid="run">Start a run</button></div>${state.supps.length ? '' : `<div><a class="link" href="#/supplements">${icon('plus')}Add supplement reminders</a></div>`}</div>`;
 }
 
 // ---------- Plans ----------
@@ -196,7 +197,6 @@ function stale() {
   const { series, singles } = events();
   return series.length + singles.length ? '<p class="note">Your gym times have changed since you added them to your calendar. <button class="link inline" data-act="calBox">Update it</button></p>' : '';
 }
-const ua = navigator.userAgent, android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 function calBox({ said } = {}) {
   const ev = events(), p = state.running.length === 1 ? P.running(state)[0].plan : null, zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   if (!ev.series.length && !ev.singles.length) return open('<form class="stack"><h2>No gym times yet</h2><p>Start a plan, or add a gym time to a day in Calendar. Then you can send them to your calendar app.</p><div class="row end"><button type="button" class="btn alt" data-act="close">Close</button><a class="btn" href="#/plans">See plans</a></div></form>');
@@ -207,18 +207,12 @@ function calBox({ said } = {}) {
   open(`<form class="stack"><h2>Add to your calendar</h2>${said ? `<p>${esc(said)}</p>` : ''}${state.calendar && state.calendar !== P.scheduleSig(state) ? '<p class="note">Delete the old gym events from your calendar first, or you may see both.</p>' : ''}${ios ? byFile : byLink + byFile}<p class="soft small">This sends a copy. If you change your plan later, the app will remind you to update your calendar.</p><div class="row end"><button type="button" class="btn" data-act="close">Done</button></div></form>`);
 }
 async function icsFile() {
-  const body = P.toIcs(events(), { lead: state.prefs.lead, now: new Date(), url: location.href.split('#')[0] }), file = new File([body], 'gym-times.ics', { type: 'text/calendar' });
-  if (ios && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return; } } else {
-    saveFile(file);
-    toast('Downloaded gym-times.ics. Open it to add your gym times.');
-  }
-  sent();
+  const body = P.toIcs(events(), { lead: state.prefs.lead, now: new Date(), url: location.href.split('#')[0] });
+  if (await giveCalendar(body, 'gym-times.ics', 'Downloaded gym-times.ics. Open it to add your gym times.')) sent();
 }
 const sent = () => { state.calendar = P.scheduleSig(state); commit(); };
 
 // ---------- Notifications ----------
-const canNotify = () => 'Notification' in window && 'serviceWorker' in navigator;
-const allowed = () => canNotify() && state.prefs.notify && Notification.permission === 'granted';
 export async function notify(title, text, tag) {
   if (!allowed()) return false;
   const o = { body: text, tag, icon: 'icons/icon-192.png', badge: 'icons/badge.png', vibrate: [200, 100, 200], renotify: true };
@@ -262,7 +256,7 @@ export function reminderSettings() {
   const on = allowed(), blocked = canNotify() && Notification.permission === 'denied';
   return `<section class="panel stack"><h2>Reminders</h2>
     ${!canNotify() ? `<p>${ios ? 'On iPhone, add this app to your Home Screen first. Then you can turn on notifications here.' : 'This browser can’t show notifications.'}</p>` : blocked ? '<p class="note">Notifications are blocked for this app. Allow them in your browser’s site settings, then come back.</p>'
-      : `<button class="switch" role="switch" aria-checked="${on}" id="notify" data-act="${on ? 'notifyOff' : 'notifyOn'}"><span>Notifications</span><i></i></button><p class="soft small">Tells you when a break is over while you’re in another app, and reminds you on gym days.</p>${on ? `<div><button class="link" data-act="tryNotify">${icon('clock')}Test a notification</button><p class="soft small" style="margin-top:8px">It comes 5 seconds later, so you can switch to another app first. If it stays in the tray and doesn’t drop down, open your phone’s settings, find notifications for this app or your browser, and turn on “Pop on screen”.</p></div>` : ''}`}
+      : `<button class="switch" role="switch" aria-checked="${on}" id="notify" data-act="${on ? 'notifyOff' : 'notifyOn'}"><span>Notifications</span><i></i></button><p class="soft small">Tells you when a break is over while you’re in another app, and reminds you on gym days and when it’s time for a supplement.</p>${on ? `<div><button class="link" data-act="tryNotify">${icon('clock')}Test a notification</button><p class="soft small" style="margin-top:8px">It comes 5 seconds later, so you can switch to another app first. If it stays in the tray and doesn’t drop down, open your phone’s settings, find notifications for this app or your browser, and turn on “Pop on screen”.</p></div>` : ''}`}
     <div><button class="link" data-act="tryBuzz">${icon('clock')}Test the buzz</button><p class="soft small" style="margin-top:8px">With the app open, a message drops down and your phone buzzes and beeps when a break ends or you reach your distance goal.</p></div>
     <p class="soft small">Phones can hold back reminders from web apps. For one that’s always on time, put your gym times in your calendar.</p><button class="btn alt" data-act="calBox">Add gym times to your calendar</button></section>`;
 }

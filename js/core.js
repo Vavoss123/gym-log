@@ -9,7 +9,7 @@ import { MOVING, STRETCHES } from './muscles.js';
 import { musicApp } from './music.js';
 import { either, fromKey, keyOf, running, weekOf } from './schedule.js';
 import * as S from './store.js';
-import { firstIn, lastOf, midRound, nextIn } from './superset.js';
+import { firstIn, lastOf, left, midRound, nextIn } from './superset.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -105,7 +105,7 @@ let lately = null;
 export const didSet = (i) => { lately = i; };
 /** Number of the exercise to do next: the rest of the one you were on, or the next in its superset, then the ones below it, then any you skipped. -1 when every set is done. */
 export function current(a) {
-  const left = (i) => i.sets.some((s) => !s.done), at = a.items.indexOf(lately), on = at < 0 ? -1 : nextIn(a.items, at);
+  const at = a.items.indexOf(lately), on = at < 0 ? -1 : nextIn(a.items, at);
   if (on >= 0) return on;
   const from = at < 0 ? -1 : lastOf(a.items, at), below = a.items.findIndex((i, k) => k >= from && left(i)), n = below < 0 ? a.items.findIndex(left) : below;
   return n < 0 ? n : firstIn(a.items, n);
@@ -150,6 +150,12 @@ export function saveFile(file) {
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
 }
+/** Hands over a calendar file. Returns false if you changed your mind. */
+export async function giveCalendar(body, name, said) {
+  const file = new File([body], name, { type: 'text/calendar' });
+  if (ios && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return false; } } else { saveFile(file); toast(said); }
+  return true;
+}
 /** For plans that change from week to week, the week a workout is in today: { week, focus, how, … } or null. */
 export function weekFor(wid) {
   if (!/^p-leon-/.test(wid)) return null;
@@ -158,7 +164,10 @@ export function weekFor(wid) {
 }
 /** A workout's exercises with this week's changes. */
 export const thisWeek = (wid, items) => { const w = weekFor(wid); return w ? leonWeek(items, w.week) : items; };
-const android = /Android/i.test(navigator.userAgent);
+const ua = navigator.userAgent;
+export const android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+export const canNotify = () => 'Notification' in window && 'serviceWorker' in navigator;
+export const allowed = () => canNotify() && state.prefs.notify && Notification.permission === 'granted';
 /** A button that opens a playlist in its music app. */
 export const musicBtn = (url, cls = 'link') => { const { name, href } = musicApp(url, android); return `<a class="${cls}" href="${esc(href)}" ${href === url ? 'target="_blank" rel="noopener noreferrer"' : ''}>${icon('music')}${name ? `Play in ${name}` : 'Open playlist'}</a>`; };
 /** The same for a workout or 'run', from the plan it's part of: the one chosen today, then the others you're following. */

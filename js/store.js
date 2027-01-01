@@ -4,6 +4,7 @@ import { ANIMS } from './figures.js';
 import { EFFORT, PARTS } from './calc.js';
 import { cleanMusic } from './music.js';
 import { cleanKit } from './plates.js';
+import { cleanTaken } from './doses.js';
 import { isKey, isTime } from './schedule.js';
 import { tidy } from './superset.js';
 import { isRoute } from './track.js';
@@ -61,10 +62,12 @@ function cleanActive(a) {
   if (!a || typeof a !== 'object' || !['workout', 'run'].includes(a.type) || num(a.startedAt, 0, T) === null) return null;
   const cd = a.cd && num(a.cd.endsAt, 0, T) !== null
     ? { kind: a.cd.kind === 'work' ? 'work' : 'break', endsAt: a.cd.endsAt, total: num(a.cd.total, 1000, 1.44e7, 60000), ei: int(a.cd.ei, 0, 99, 0), si: int(a.cd.si, 0, 99, 0) } : null;
-  const items = tidy(arr(a.items, 40).map((i) => [i, cleanExercise({ ...i, id: i.exId }), arr(i.sets, 20)]).map(([i, e, sets]) => ({ ...e, exId: e.id, rest: int(i.rest, 0, 900, 90), target: int(i.target, 1, 14400, 10), ...range(i.low, int(i.target, 1, 14400, 10)), targetW: num(i.targetW, 0, 2000), video: safeUrl(i.video), ...memo(i.note), ...(i.join === true && { join: true }), ...(Array.isArray(i.warm) && { warm: i.warm.slice(0, 5).map((x) => x === true) }), sets: (sets.length ? sets : [{}]).map((s) => ({ ...cleanSet(s), done: s.done === true })) })));
+  const items = tidy(arr(a.items, 40).map((i) => [i, cleanExercise({ ...i, id: i.exId }), arr(i.sets, 20)]).map(([i, e, sets]) => ({ ...e, exId: e.id, rest: int(i.rest, 0, 900, 90), target: int(i.target, 1, 14400, 10), ...range(i.low, int(i.target, 1, 14400, 10)), targetW: num(i.targetW, 0, 2000), video: safeUrl(i.video), ...memo(i.note), ...(i.join === true && { join: true }), ...(i.skip === true && { skip: true }), ...(Array.isArray(i.warm) && { warm: i.warm.slice(0, 5).map((x) => x === true) }), sets: (sets.length ? sets : [{}]).map((s) => ({ ...cleanSet(s), done: s.done === true })) })));
   if (cd?.kind === 'work' && !items[cd.ei]?.sets[cd.si]) return null;
   return { type: a.type, wid: str(a.wid, 40), color: int(a.color, 0, COLORS.length - 1, 4), name: str(a.name, 60), effort: pick(a.effort, EFFORT, 'moderate'), startedAt: a.startedAt, pausedAt: num(a.pausedAt, 0, T), pausedMs: num(a.pausedMs, 0, T, 0), cd, items, ...(a.type === 'run' && (a.place === 'treadmill' ? { place: a.place } : { ...goal(a.goal), ...(a.hit === true && { hit: true }), ...cleanTrack(a.track) })) };
 }
+
+const cleanSupp = (x) => { const times = [...new Set((Array.isArray(x.times) ? x.times : []).filter(isTime))].sort().slice(0, 12); return { id: id(x.id), name: str(x.name, 60).trim() || 'Supplement', amount: num(x.amount, 0.01, 10000, 1), unit: str(x.unit, 20).trim(), times: times.length ? times : ['08:00'], url: safeUrl(x.url), ...(x.quiet === true && { quiet: true }) }; };
 
 export function sanitizeState(s) {
   s = s && typeof s === 'object' ? s : {};
@@ -73,6 +76,7 @@ export function sanitizeState(s) {
   const known = new Set([...EXERCISES, ...exercises].map((e) => e.id));
   const workouts = Array.isArray(s.workouts) ? arr(s.workouts, 500).map(cleanWorkout).map((w) => ({ ...w, items: tidy(w.items.filter((i) => known.has(i.exId))) })) : starterWorkouts();
   const real = (wid) => wid === 'run' || workouts.some((w) => w.id === wid);
+  const supps = arr(s.supps, 50).map(cleanSupp).filter((x, n, l) => l.findIndex((y) => y.id === x.id) === n);
   const plans = arr(s.plans, 200).map((p) => cleanPlan(p, real)), pr = s.prefs || {}, kept = s.backup && typeof s.backup === 'object' ? s.backup : {};
   // Older data had room for one running plan, in `schedule`.
   const running = arr(s.running ?? [s.schedule], 50).filter((r, n, l) => isKey(r.start) && plans.some((p) => p.id === r.planId) && l.findIndex((x) => x.planId === r.planId) === n).map((r) => ({ planId: r.planId, start: r.start, ...(isKey(r.from) && r.from > r.start && { from: r.from }) }));
@@ -81,6 +85,7 @@ export function sanitizeState(s) {
     units: { weight: u.weight === 'lb' ? 'lb' : 'kg', dist: u.dist === 'mi' ? 'mi' : 'km' },
     weights: arr(s.weights, 20000).filter((w) => num(w.kg, 1, 700) !== null && num(w.t, 0, T) !== null).map((w) => ({ id: id(w.id), t: w.t, kg: num(w.kg, 1, 700) })),
     measures: arr(s.measures, 20000).filter((m) => typeof m.part === 'string' && Object.hasOwn(PARTS, m.part) && num(m.cm, 1, 400) !== null && num(m.t, 0, T) !== null).map((m) => ({ id: id(m.id), t: m.t, part: m.part, cm: num(m.cm, 1, 400) })),
+    supps, taken: cleanTaken(s.taken, supps),
     backup: { at: num(kept.at, 0, T), later: num(kept.later, 0, T) },
     exercises,
     workouts,
