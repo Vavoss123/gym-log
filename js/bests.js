@@ -56,7 +56,7 @@ export function records(sessions) {
   return { best, won };
 }
 
-const LEGS = new Set(['squat', 'goblet', 'hinge', 'legpress', 'bridge', 'thrust-bar', 'trapbar']);
+const LEGS = new Set(['squat', 'goblet', 'hinge', 'legpress', 'bridge', 'thrust-bar', 'trapbar', 'hacksquat', 'calfpress']);
 /** The next jump in weight that makes sense: bigger for heavy leg lifts, small for light ones. */
 const stepFor = (n, anim, unit) => (unit === 'lb' ? (LEGS.has(anim) && n >= 110 ? 10 : n >= 45 ? 5 : 2.5) : LEGS.has(anim) && n >= 50 ? 5 : n >= 20 ? 2.5 : 1);
 /**

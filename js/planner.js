@@ -1,12 +1,16 @@
 // Today, Plans and Calendar screens, calendar export and reminders.
+import { backupDue, LATER } from './backup.js';
 import * as C from './calc.js';
 import { LIB, PLANS } from './data.js';
 import { phaseAt, phaseRows } from './leon.js';
 import { cleanMusic } from './music.js';
 import * as P from './schedule.js';
+import { asMade, decodePlan, encodePlan, ownNotes, sameAs } from './share.js';
 import { cleanWorkout, newId } from './store.js';
 import { draftBox } from './drafts.js';
-import { $, buttons, clipOf, close, commit, confirmBox, dlg, esc, fig, findEx, go, goal, gone, hooks, icon, keyText, km, musicBtn, needStats, open, playBtn, poster, sendLink, slotName, state, still, store, thisWeek, timeText, toast, today, train, what, whenText } from './core.js';
+import { monthReady } from './summary.js';
+import { videoLink } from './player.js';
+import { $, about, buttons, clipOf, close, commit, confirmBox, dlg, esc, faceOf, fig, findEx, go, goal, gone, hooks, icon, keyText, km, mergeExercises, musicBtn, needStats, open, playBtn, poster, RUN, saveFile, sendCode, sendLink, slotName, state, still, store, thisWeek, timeText, toast, today, train, what, whenText } from './core.js';
 
 /** `waiting` is a plan you left to make or change a workout for it. */
 let draft = null, waiting = null, tapped = new Set();
@@ -23,7 +27,7 @@ const guideOf = (p) => PLANS.find((t) => t.notes && p.weeks === t.weeks && p.day
 const unused = () => PLANS.filter((t) => !t.linkOnly && !copyOf(t));
 const perWeek = (p) => `${p.days.length} day${p.days.length === 1 ? '' : 's'} a week for ${p.weeks} week${p.weeks === 1 ? '' : 's'}`;
 /** One coloured band per training day, so the shape of the week shows at a glance. */
-const bands = (p) => `<div class="bands" aria-hidden="true">${p.days.map((d) => { const w = what(d.wid); return `<div class="c${w.color}"><b>${SHORT[d.dow]}</b>${still(w.anim, 0.7)}</div>`; }).join('')}</div>`;
+const bands = (p, look = what) => `<div class="bands" aria-hidden="true">${p.days.map((d) => { const w = look(d.wid); return `<div class="c${w.color}"><b>${SHORT[d.dow]}</b>${still(w.anim, 0.7)}</div>`; }).join('')}</div>`;
 
 // ---------- Today ----------
 function weekStrip() {
@@ -44,6 +48,12 @@ const chooser = (x) => `<section class="choose" aria-labelledby="chooseh"><h2 id
 const dayLabel = (items, others) => [...items.map((x) => `${slotName(x)} ${{ done: 'done', missed: 'missed', today: 'planned', upcoming: 'planned' }[x.status]}`), ...others.map((o) => `${o.name} done`)].join(', ') || 'nothing planned';
 const moment = (d = new Date()) => `<h1>${d.toLocaleDateString(undefined, { weekday: 'long' })}</h1>`;
 
+/** A reminder now and then to keep a copy of everything somewhere safe. */
+function backupNote() {
+  const d = backupDue(state, Date.now());
+  return d ? `<section class="panel stack" id="backupnote"><h2>Save a backup</h2><p>${d.never ? `Your ${d.fresh} sessions are only on this device.` : `It’s been ${d.weeks} weeks since your last one, and you’ve done ${d.fresh} sessions since.`} If your phone is lost or its data is cleared, a backup file brings everything back.</p><div class="grid2"><button class="btn alt" data-act="backupLater">Not now</button><button class="btn" data-act="export">Save backup</button></div></section>` : '';
+}
+
 function todayView() {
   const t = today(), plans = P.running(state), { items } = P.dayView(state, t, t), due = items.filter((x) => x.status !== 'done'), next = P.nextUp(state, t, true);
   const from = P.mondayOf(t), days = Array.from({ length: 7 }, (_, i) => P.dayView(state, P.addDays(from, i), t));
@@ -63,7 +73,7 @@ function todayView() {
   return `<div class="head">${moment()}<p class="soft">${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}</p></div>
     <div class="bleed">${hero}</div>${weekStrip()}
     <div class="stack">${stale()}
-    <div class="facts"><div><b>${logged.length}${planned.length ? `<small>/${total}</small>` : ''}</b>sessions this week</div><div><b>${Math.round(sum('ms') / 60000)}</b>minutes</div><div><b>${Math.round(sum('kcal'))}</b>kcal, estimated</div></div>
+    <div class="facts"><div><b>${logged.length}${planned.length ? `<small>/${total}</small>` : ''}</b>sessions this week</div><div><b>${Math.round(sum('ms') / 60000)}</b>minutes</div><div><b>${Math.round(sum('kcal'))}</b>kcal, estimated</div></div>${monthReady()}${backupNote()}
     ${plans.map((r) => [r.plan, P.weekOf(r, t)]).filter(([, week]) => week).map(([p, week]) => `<a class="rowlink" href="#/plan/${p.id}"><span class="row ends"><b>${esc(p.name)}</b><span class="soft small">Week ${week} of ${p.weeks}${guideOf(p) ? `. ${phaseAt(week).focus}` : ''}</span></span><span class="meter" aria-hidden="true"><i style="width:${(100 * week) / p.weeks}%"></i></span></a>`).join('')}
     ${needStats()}<div class="grid2"><a class="btn alt" href="#/workouts">Other workout</a><button class="btn alt" data-act="begin" data-wid="run">Start a run</button></div></div>`;
 }
@@ -85,13 +95,26 @@ function plansView() {
     ${layers(on)}${on.length > 1 ? '<h2 class="gap">Current plans</h2>' : ''}${on.map((r) => planCard(r.plan, `<b class="now">${on.length > 1 ? '' : 'Your current plan. '}${progress(r)}</b>`) + `<div class="grid2"><button class="btn alt" data-act="switchPlan" data-id="${r.planId}">Switch plan</button><button class="btn alt" data-act="stopPlan" data-id="${r.planId}">Stop plan</button></div>`).join('')}
     ${on.length ? `<div class="note stack"><p>${on.length > 1 ? 'Add another and its workouts become more options on the days they share.' : 'Follow another plan at the same time, and you’ll have a choice on the days they share.'}</p><button class="btn" data-act="addPlan">${icon('plus')}Add another plan</button></div>` : ''}
     ${mine.length ? `<h2 class="gap">Saved plans</h2>${mine.map((p) => planCard(p, p.at ? `Saved at week ${p.at} of ${p.weeks}` : '')).join('')}` : ''}
-    ${unused().length ? `<h2 class="gap">Ready-made plans</h2><p class="soft">Use one as it is, or make it your own.</p>${unused().map((p) => planCard(p)).join('')}` : ''}</div>`;
+    ${unused().length ? `<h2 class="gap">Ready-made plans</h2><p class="soft">Use one as it is, or make it your own.</p>${unused().map((p) => planCard(p)).join('')}` : ''}
+    <div class="gap"><button class="link" data-act="paste">Add with a code</button></div></div>`;
 }
 /** What changes through the weeks, and the plan's own training notes. */
 function guideParts(p, on) {
   const now = on && P.weekOf(on, today()), para = (x) => (typeof x === 'string' ? `<p>${x}</p>` : Array.isArray(x) ? `<dl class="pairs">${x.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('')}</dl>` : `<div><a class="link clip" href="${x.to}" target="_blank" rel="noopener noreferrer">${x.text}</a></div>`);
   return { weeks: `<section class="stack"><h2>Week by week</h2><p class="soft">${on ? 'The app changes your sets and runs to match.' : 'Once you start, the app changes your sets and runs to match.'} Runs you’ve changed yourself stay as they are.</p><ul class="list phases">${phaseRows.map((x) => `<li ${now >= x.from && now <= x.to ? 'aria-current="true"' : ''}><b>${x.when}. ${x.focus}</b><br>${x.how}<br><span class="soft small">${x.runs}</span></li>`).join('')}</ul></section>`,
     notes: `<section class="stack"><h2>Training notes</h2><div class="notes">${p.notes.map(([title, l]) => `<details class="more"><summary>${title}</summary><div class="stack">${l.map(para).join('')}</div></details>`).join('')}</div></section>` };
+}
+/** One exercise in a plan's list of days. */
+const planRow = (i, find = findEx) => { const e = find(i.exId), c = clipOf(i); return `<li${i.join ? ' class="tied"' : ''}>${c ? videoLink(c.url, '', { name: e.name, ex: i.exId, cls: 'watch', body: esc(e.name) + icon('video'), label: `${e.name}. ${c.text}` }) : `<span>${esc(e.name)}</span>`}<b>${goal(e, i)}</b>${i.join ? '<span class="soft also">Superset with the one above</span>' : ''}${i.note ? `<span class="soft also">${esc(i.note)}</span>` : ''}</li>`; };
+let incoming = null;
+/** A plan someone has sent you, before you save it. */
+function sharedPlanView(code) {
+  const p = incoming = decodePlan(code);
+  if (!p) return gone('This plan is incomplete or damaged. Ask for it to be sent again.');
+  const find = (id) => p.exercises.find((e) => e.id === id) || findEx(id), its = (wid) => p.workouts.find((w) => w.id === wid);
+  const look = (wid) => { const w = its(wid); return w ? { name: w.name, color: w.color, anim: faceOf(w.items, find), says: about(w, find) } : RUN; };
+  return `<div class="bleed tall">${bands(p, look)}</div><p class="back">Shared with you</p><h1>${esc(p.name)}</h1><p class="soft">${perWeek(p)}</p><div class="stack" style="margin-top:16px"><button class="btn big wide" data-act="keepPlan">Save to my plans</button><a class="btn alt wide" href="#/plans">Not now</a>
+    <ul class="list">${p.days.map((d) => { const w = look(d.wid); return `<li class="dayline"><i class="c${w.color}"></i><div class="grow"><b>${P.DAYS[d.dow]}</b><br>${esc(w.name)}<br><span class="soft small">${esc(w.says)}</span>${its(d.wid) ? `<ul class="plain small">${its(d.wid).items.map((i) => planRow(i, find)).join('')}</ul>` : ''}</div><span>${timeText(d.time)}</span></li>`; }).join('')}</ul></div>`;
 }
 const playlist = (p) => `<section class="panel stack"><h2>Playlist</h2>${p.music ? `<div class="row">${musicBtn(p.music, 'btn')}<button class="link" id="music" data-act="music" data-id="${p.id}">Change</button></div><p class="soft small">It’s also there during your workouts.</p>` : `<p class="soft">Add a playlist from Spotify, YouTube Music or another music app. Open it from here or during a workout.</p><div><button class="link" id="music" data-act="music" data-id="${p.id}">${icon('plus')}Add a playlist</button></div>`}</section>`;
 function planView(id) {
@@ -102,10 +125,10 @@ function planView(id) {
   return `<div class="bleed tall">${bands(p)}</div><a class="back" href="#/plans">All plans</a><h1>${esc(p.name)}</h1><p class="soft">${perWeek(p)}</p>${t ? `<p>${t.about}</p>` : ''}${guide && !on ? `<p><a href="#/plan/${guide.other[0]}">${guide.other[1]}</a></p>` : ''}${p.at ? `<p class="note" style="margin-top:16px">Saved at week ${p.at} of ${p.weeks}. You can carry on from there.</p>` : ''}
     <div class="stack" style="margin-top:16px">${on ? `<p class="note">${progress(on)}</p>${stale()}<button class="btn big wide" data-act="calBox">Add to my calendar</button>` : `<button class="btn big wide" data-act="startPlan" data-id="${p.id}" ${p.days.length ? '' : 'disabled'}>${others ? 'Use this plan' : p.at ? 'Carry on with this plan' : 'Start this plan'}</button>`}
     <div class="grid2"><button class="btn alt" data-act="customise" data-id="${p.id}">Customise</button>${on ? `<button class="btn alt" data-act="switchPlan" data-id="${p.id}">Switch plan</button>` : t ? share : `<button class="btn alt danger" data-act="delPlan" data-id="${p.id}">Delete</button>`}</div>
-    ${!t && PLANS.some((x) => isCopy(p, x)) ? share : ''}
+    ${!t && p.days.length ? share : ''}
     ${on ? `<div class="row tight"><button class="link" data-act="stopPlan" data-id="${p.id}">Stop plan</button>${p.days.length ? `<button class="link" data-act="startPlan" data-id="${p.id}">Start again from week 1</button>` : ''}</div>` : ''}
     ${p.days.length ? playlist(p) : ''}${parts?.weeks || ''}${parts ? `<h2>${on ? 'This week' : 'Your training week'}</h2>` : ''}
-    <ul class="list">${p.days.map((d) => { const w = what(d.wid), has = d.wid === 'run' || state.workouts.some((x) => x.id === d.wid); return `<li class="dayline"><i class="c${w.color}"></i><div class="grow"><b>${P.DAYS[d.dow]}</b><br>${has ? `<a href="${d.wid === 'run' ? '#/run' : `#/workout/${d.wid}`}">${esc(w.name)}</a>` : esc(w.name)}<br><span class="soft small">${esc(w.says)}</span>${d.wid === 'run' ? '' : `<ul class="plain small">${items(d.wid).map((i) => { const e = findEx(i.exId), c = clipOf(i); return `<li>${c ? `<a class="watch" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(`${e.name}. ${c.text}`)}">${esc(e.name)}${icon('video')}</a>` : `<span>${esc(e.name)}</span>`}<b>${goal(e, i)}</b>${i.note ? `<span class="soft also">${esc(i.note)}</span>` : ''}</li>`; }).join('')}</ul>${t ? '' : `<a class="link" href="#/edit/${d.wid}">Edit sets, reps and weights</a>`}`}</div><span>${t ? '' : timeText(d.time)}</span></li>`; }).join('') || '<li>No training days yet.</li>'}</ul>${parts?.notes || ''}</div>`;
+    <ul class="list">${p.days.map((d) => { const w = what(d.wid), has = d.wid === 'run' || state.workouts.some((x) => x.id === d.wid); return `<li class="dayline"><i class="c${w.color}"></i><div class="grow"><b>${P.DAYS[d.dow]}</b><br>${has ? `<a href="${d.wid === 'run' ? '#/run' : `#/workout/${d.wid}`}">${esc(w.name)}</a>` : esc(w.name)}<br><span class="soft small">${esc(w.says)}</span>${d.wid === 'run' ? '' : `<ul class="plain small">${items(d.wid).map((i) => planRow(i)).join('')}</ul>${t ? '' : `<a class="link" href="#/edit/${d.wid}">Edit sets, reps and weights</a>`}`}</div><span>${t ? '' : timeText(d.time)}</span></li>`; }).join('') || '<li>No training days yet.</li>'}</ul>${parts?.notes || ''}</div>`;
 }
 function editPlanView(id) {
   draft = edits.open(id);
@@ -186,8 +209,7 @@ function calBox({ said } = {}) {
 async function icsFile() {
   const body = P.toIcs(events(), { lead: state.prefs.lead, now: new Date(), url: location.href.split('#')[0] }), file = new File([body], 'gym-times.ics', { type: 'text/calendar' });
   if (ios && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return; } } else {
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name });
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
+    saveFile(file);
     toast('Downloaded gym-times.ics. Open it to add your gym times.');
   }
   sent();
@@ -248,10 +270,29 @@ export function reminderSettings() {
 // ---------- Actions ----------
 export const planActs = {
   tryNotify() { toast('Switch to another app now. It comes in 5 seconds.'); setTimeout(async () => { if (!await notify('Break over', 'This is a test. Next: your next set.', 'test')) toast('It didn’t show. Check your phone’s notification settings.'); }, 5000); },
-  /** Ready-made plans are in everyone's copy of the app, so the link only has to name one. */
+  backupLater() { state.backup.later = Date.now() + LATER; commit(); hooks.render(); toast('OK, you’ll be asked again in a week.'); },
+  /** Ready-made plans are in everyone's copy of the app, so a short link is enough. Ones you made or changed go into a code. */
   sharePlan({ id }) {
-    const p = template(id) || planById(id), t = PLANS.find((x) => x === p || isCopy(p, x));
-    return sendLink({ title: t.name, text: `Training plan: ${t.name}`, url: `${location.href.split('#')[0]}#/plan/${t.id}`, says: 'Anyone with this link can see the plan, watch its videos and start it. It’s the ready-made version, without your playlist or any changes you’ve made.' });
+    const p = template(id) || planById(id), t = PLANS.find((x) => x === p || isCopy(p, x)), used = p === t ? [] : p.days.filter((d) => d.wid !== 'run').map((d) => state.workouts.find((w) => w.id === d.wid));
+    const send = (notes) => {
+      const short = t && (p === t || (used.every((w) => asMade(w) && !(notes && ownNotes(w))) && new Set(p.days.map((d) => d.time)).size === 1));
+      if (short) return sendLink({ title: p.name, text: `Training plan: ${p.name}`, url: `${location.href.split('#')[0]}#/plan/${t.id}`, says: 'Anyone with this link can see the plan, watch its videos and start it. Your playlist and history aren’t included.' });
+      return sendCode({ kind: 'p', title: p.name, packed: encodePlan(p, state.workouts, findEx, notes), says: notes ? 'Your notes are in it. Your weights, playlist and history aren’t.' : 'Your weights, notes, playlist and history aren’t in it.' });
+    };
+    if (!used.some(ownNotes)) return send(false);
+    open(`<form class="stack"><h2>Share ${esc(p.name)}</h2><p>Some of its exercises have notes you wrote.</p><label class="check"><input type="checkbox" name="notes">Include my notes</label>${buttons('Share')}</form>`, (f) => { close(); send(!!f.notes); });
+  },
+  /** Saves a plan from a code. Workouts you already have are used as they are. */
+  keepPlan() {
+    const { name, weeks, days, workouts, exercises } = incoming, map = mergeExercises(exercises), to = { run: 'run' };
+    for (const w of workouts) {
+      const x = { ...w, items: w.items.map((i) => ({ ...i, exId: map[i.exId] || i.exId })) }, taken = state.workouts.find((y) => y.id === w.id), twin = [taken, ...state.workouts].find((y) => y && sameAs(y) === sameAs(x));
+      if (!twin) { if (taken) x.id = newId(); state.workouts.unshift(x); }
+      to[w.id] = (twin || x).id;
+    }
+    const mine = days.map((d) => ({ ...d, wid: to[d.wid] })), same = state.plans.find((p) => p.name === name && p.weeks === weeks && JSON.stringify(p.days.map((d) => [d.dow, d.time, d.wid])) === JSON.stringify(mine.map((d) => [d.dow, d.time, d.wid]))), p = same || { id: newId(), name, weeks, days: mine };
+    if (!same) state.plans.unshift(p);
+    commit(); go('#/plan/' + p.id, true); toast(same ? 'You already have this plan.' : 'Saved to your plans. Start it when you’re ready.');
   },
   music({ id }) {
     const p = planById(id) || template(id);
@@ -338,4 +379,4 @@ export const inPlans = (wid) => state.plans.filter((p) => p.days.some((d) => d.w
 export const resetPlanDraft = () => edits.clear();
 /** The plan to go back to after making a workout. */
 export const planDrafting = () => (waiting && edits.open(waiting)) || edits.unsaved().at(-1) || null;
-export const planViews = { today: todayView, plans: plansView, plan: planView, editplan: editPlanView, calendar: calendarView };
+export const planViews = { today: todayView, plans: plansView, plan: planView, sharedplan: sharedPlanView, editplan: editPlanView, calendar: calendarView };

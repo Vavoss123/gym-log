@@ -31,9 +31,10 @@ WORKS.treadmill = WORKS.run; WORKS.treadwalk = WORKS.walk; Object.assign(WORKS, 
   slrdl: { hams: 1, glutes: 1, lower: 0.5 }, revlunge: WORKS.lunge, 'revlunge-db': WORKS.lunge, sidelunge: WORKS.lunge, 'sidelunge-db': WORKS.lunge, trapbar: { quads: 1, hams: 1, glutes: 1, lower: 0.5, traps: 0.5, forearms: 0.5 }, walkout: { hams: 1, glutes: 0.5 }, slbridge: WORKS.bridge, lyingcurl: WORKS.legcurl,
   abductor: { glutes: 1 }, sideleg: { glutes: 1 }, adductor: { quads: 0.5 }, innerleg: { quads: 0.5 }, // inner thighs aren't on the map, so this is the nearest
   slcalf: WORKS.calf, bentcalf: WORKS.calf, seatedcalf: WORKS.calf, tibraise: { calves: 0.5 }, squatcalf: { quads: 1, glutes: 1, calves: 1 },
+  inclinepress: WORKS.bench, pecdeck: { chest: 1, shoulders: 0.5 }, shoulderpress: { shoulders: 1, triceps: 0.5 }, lateralmachine: WORKS.lateral, cabletriext: { triceps: 1 }, assistdip: WORKS.dip, dipmachine: { triceps: 1, chest: 0.5, shoulders: 0.5 }, abmachine: { abs: 1 }, machinerow: WORKS.row, tbar: WORKS.row, preacher: WORKS.curl, cablecurl: WORKS.curl, calfpress: WORKS.calf, hacksquat: { quads: 1, glutes: 1 }, hyperext: { lower: 1, glutes: 1, hams: 0.5 },
 });
 /** Exercises that share a figure with another but work something else. */
-const BY_ID = Object.assign(Object.create(null), { hammer: { biceps: 1, forearms: 1 }, 'rev-curl': { forearms: 1, biceps: 0.5 }, 'close-pushup': { triceps: 1, chest: 0.5, shoulders: 0.5 } });
+const BY_ID = Object.assign(Object.create(null), { hammer: { biceps: 1, forearms: 1 }, 'rev-curl': { forearms: 1, biceps: 0.5 }, 'rev-cable-curl': { forearms: 1, biceps: 0.5 }, 'close-pushup': { triceps: 1, chest: 0.5, shoulders: 0.5 } });
 /** Figures that loosen you up. They don't count as work for any muscle. */
 export const STRETCHES = new Set(['sidebend', 'armswing', 'fold', 'hipstretch']);
 export const MOVING = new Set(['highknees', 'run', 'walk', 'treadmill', 'treadwalk', 'inclinewalk', 'bike', 'cross', 'stairs', 'rower', 'skip']);

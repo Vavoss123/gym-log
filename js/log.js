@@ -1,6 +1,8 @@
 // What you've done: the Progress screen, and the runs, workouts and weigh-ins you can open and change.
 import * as C from './calc.js';
 import { bodyMap } from './bodymap.js';
+import { bodyView } from './measure.js';
+import { monthLink } from './summary.js';
 import { lineChart } from './charts.js';
 import { EXERCISES } from './data.js';
 import * as M from './muscles.js';
@@ -13,11 +15,11 @@ import { cardioTrend, endurance, strength } from './trends.js';
 import { $, bests, bestText, body, buttons, calm, close, commit, confirmBox, dateMs, dateText, dlg, du, esc, findEx, go, hooks, icon, isTimed, kg, km, newBests, noteBox, open, paceText, recordText, said, setText, state, still, toast, today, wonLine, wu } from './core.js';
 
 const byDate = (l) => [...l].sort((a, b) => b.t - a.t);
-const shortDate = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+export const shortDate = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 /** Long lists start short, so years of history still open quickly. */
 let shown = 50;
 /** Entries newest first under month headings. row(x) gives { title, sub, note }. */
-function logList(list, act, row, n = shown) {
+export function logList(list, act, row, n = shown) {
   let month = '';
   return byDate(list).slice(0, n).map((x) => {
     const d = new Date(x.t), m = d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), r = row(x), head = m === month ? '' : `${month ? '</ul>' : ''}<h3 class="month-name">${m}</h3><ul class="list">`;
@@ -29,7 +31,7 @@ export const placeText = (r) => (r.place ? `Treadmill${r.incline ? `, ${r.inclin
 export const runList = (n, list = state.runs) => logList(list, 'openRun', (r) => ({ title: km(r.m), sub: [C.clock(r.ms), paceText(C.pace(r.m, r.ms, du())), placeText(r)].filter(Boolean).join(', '), note: r.note }), n);
 /** Big numbers with a caption: [[value, unit, caption], …] */
 export const facts = (l) => `<div class="facts n${l.length}">${l.map(([v, unit, label]) => `<div><b>${v}${unit ? `<small> ${unit}</small>` : ''}</b>${label}</div>`).join('')}</div>`;
-const signed = (n, text) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${text}`;
+export const signed = (n, text) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${text}`;
 /** Chart in the chosen unit so the axis lands on round numbers. */
 const scaled = (series) => series.map((s) => ({ ...s, points: s.points.map((p) => ({ t: p.t, v: C.toWeight(p.v, wu()) })) }));
 const weightNum = (v) => C.fmtWeight(Math.abs(v), wu());
@@ -83,23 +85,23 @@ function overall() {
     { name: 'Cardio', cls: 's3', points: run.points, need: 'Cardio: log a run of 1 km or more on two different days.' },
   ];
   const ready = all.filter((x) => x.points.length > 1), missing = all.filter((x) => x.points.length < 2);
-  return `${ready.length ? facts(ready.map((x) => [moved(x.points.at(-1).v), '', x.name.toLowerCase()])) : ''}${ready.length ? '<p class="soft small">Since you started. Touch a graph to read each day.</p>' : ''}
+  return `${monthLink()}${ready.length ? facts(ready.map((x) => [moved(x.points.at(-1).v), '', x.name.toLowerCase()])) : ''}${ready.length ? '<p class="soft small">Since you started. Touch a graph to read each day.</p>' : ''}
     ${ready.map((x) => lineChart({ title: x.name, fmt: moved, axis: moved, series: [{ name: x.name, cls: x.cls, points: x.points }] }) + (x.name === 'Cardio' && run.five ? `<p>Your best recent run works out at about <b>${C.clock(run.five)}</b> for 5 km.</p>` : '')).join('')}
     ${missing.length ? `<div class="note stack"><p>${ready.length ? 'More graphs appear as you log:' : 'Your graphs start here once you’ve logged:'}</p><ul class="plain">${missing.map((x) => `<li>${x.need}</li>`).join('')}</ul></div>` : ''}
-    ${kilos.length > 1 ? weightChart(kilos) : ''}<div><a class="link" href="#/progress/weight">${icon('plus')}Log your weight</a></div>
+    ${kilos.length > 1 ? weightChart(kilos) : ''}<div><a class="link" href="#/progress/weight">${icon('plus')}Log your weight or measurements</a></div>
     <details class="more"><summary>${icon('note')}How this is worked out</summary><div class="stack"><p>Strength is the most you could lift once, estimated from your sets and averaged over all your lifts.</p><p>Endurance is how long your muscles keep going: your most reps and longest holds in exercises without weights.</p><p>Cardio is how fast you’d cover 5 km, worked out from your runs, so going further or faster both count. Treadmill incline counts too.</p><p>Each one uses your best from the last four weeks, so an easy day doesn’t pull it down. They’re estimates, and best for seeing which way you’re heading.</p></div></details>`;
 }
 const weightChart = (l) => lineChart({ title: 'Body weight', fmt: (v) => `${Number(v.toFixed(1))} ${wu()}`, axis: String, series: scaled([{ name: 'Weight', cls: 's4', points: l.map((w) => ({ t: w.t, v: w.kg })) }]) });
 let lastTab = '', lift = null, place = 'all', span = 'week', muscle = '';
-const tabs = { overall: 'Overall', muscles: 'Muscles', weight: 'Weight', lifts: 'Lifts', runs: 'Runs', history: 'History' };
+const tabs = { overall: 'Overall', muscles: 'Muscles', weight: 'Body', lifts: 'Lifts', runs: 'Runs', history: 'History' };
 const views = {
   overall, muscles: muscleView,
-  weight() {
+  weight: () => bodyView(() => {
     const l = [...state.weights].sort((a, b) => a.t - b.t), a = l[0], z = l.at(-1);
     return `<form class="addrow" data-form="weigh"><label>Weight (${wu()})<input name="kg" inputmode="decimal" autocomplete="off" required></label><label>Date<input name="date" type="date" max="${today()}" value="${today()}"></label><button class="btn">Add</button></form>
       ${!l.length ? '<p class="panel">Add your weight to start the chart.</p>' : `${facts([[C.fmtWeight(z.kg, wu()), wu(), 'latest'], ...(l.length > 1 ? [[signed(z.kg - a.kg, weightNum(z.kg - a.kg)), wu(), `since ${shortDate(a.t)}`]] : [])])}
       ${weightChart(l)}<div>${logList(l, 'openWeight', (w) => ({ title: kg(w.kg), sub: '' }))}</div>`}`;
-  },
+  }),
   lifts() {
     const seen = new Map();
     for (const s of byDate(state.sessions)) for (const i of s.items) if (!seen.has(i.exId)) seen.set(i.exId, i);
@@ -141,8 +143,8 @@ export function progressView(tab) {
   return `<h1>Progress</h1><div class="seg six" style="margin:14px 0">${Object.entries(tabs).map(([k, v]) => `<a href="#/progress/${k}" ${k === tab ? 'aria-current="page"' : ''}>${v}</a>`).join('')}</div><div class="stack">${views[tab]()}</div>`;
 }
 
-const remove = (key, id, title, text) => confirmBox(title, text, 'Delete', () => { state[key] = state[key].filter((x) => x.id !== id); if (key === 'sessions') fixes.drop(id); commit(); hooks.render(); toast('Deleted'); });
-const bin = (act, id) => `<button type="button" class="link danger" data-act="${act}" data-id="${id}">${icon('trash')}Delete</button>`;
+export const remove = (key, id, title, text) => confirmBox(title, text, 'Delete', () => { state[key] = state[key].filter((x) => x.id !== id); if (key === 'sessions') fixes.drop(id); commit(); hooks.render(); toast('Deleted'); });
+export const bin = (act, id) => `<button type="button" class="link danger" data-act="${act}" data-id="${id}">${icon('trash')}Delete</button>`;
 
 /** Finish a timed run (pass its time), change a saved one (pass the run), or add one by hand. */
 export function runForm({ time, run } = {}) {

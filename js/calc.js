@@ -1,4 +1,6 @@
 // Pure maths: calories, timers, lifts, units. Storage units are kg, metres, ms.
+import { paired, removeItem } from './superset.js';
+
 export const LB = 0.45359237, MILE = 1609.344;
 export const EFFORT = {
   light: { label: 'Light', met: 3.5 },
@@ -45,15 +47,17 @@ export function setBreaks(a, which, sec, now) {
   if (!sec || remaining(a, now) <= 0) a.cd = null;
 }
 
-// Changing the exercises of a running workout. `item` comes without its sets.
+// Changing the exercises of a running workout. `item` comes without its sets. One in a superset stays in it.
 const blanks = (n) => Array.from({ length: n }, () => ({ w: null, r: null, done: false }));
 export const addItem = (a, item, sets) => a.items.push({ ...item, sets: blanks(sets) }) - 1;
 /** Puts another exercise in place of number n and returns where it is. Sets already done stay with the old one. */
 export function swapItem(a, n, item, sets) {
   const old = a.items[n], done = old.sets.filter((s) => s.done), next = { ...item, sets: blanks(sets ?? Math.max(1, old.sets.length - done.length)) };
   if (a.cd?.kind === 'work' && a.cd.ei === n) a.cd = null;
-  if (!done.length) { a.items[n] = next; return n; }
+  const pair = paired(a.items, n);
+  if (!done.length) { a.items[n] = { ...next, ...(old.join && { join: true }), ...(pair && { rest: old.rest }) }; return n; }
   old.sets = done;
+  if (pair) { next.join = true; next.rest = old.rest; }
   a.items.splice(n + 1, 0, next);
   if (a.cd?.ei > n) a.cd.ei++;
   return n + 1;
@@ -63,9 +67,12 @@ export function dropItem(a, n) {
   const done = a.items[n].sets.filter((s) => s.done);
   if (a.cd?.ei === n && (a.cd.kind === 'work' || !done.length)) a.cd = null;
   if (done.length) { a.items[n].sets = done; return; }
-  a.items.splice(n, 1);
+  removeItem(a.items, n);
   if (a.cd?.ei > n) a.cd.ei--;
 }
+
+/** Body measurements, kept in cm. */
+export const PARTS = { waist: 'Waist', hips: 'Hips', chest: 'Chest', arm: 'Upper arm', thigh: 'Thigh', calf: 'Calf' };
 
 /** Epley estimate. */
 export const oneRepMax = (w, r) => (!w || !r ? 0 : r === 1 ? w : w * (1 + r / 30));

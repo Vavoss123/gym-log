@@ -1,6 +1,7 @@
 // Shared by every screen: saved state, dialogs, formatting and the building blocks of the look.
 import { records } from './bests.js';
 import * as C from './calc.js';
+import { toCode } from './code.js';
 import { demo, EXERCISES, LIB, madeBy } from './data.js';
 import { figure } from './figures.js';
 import { LEON_WEEKS, leonWeek, phaseAt } from './leon.js';
@@ -8,6 +9,7 @@ import { MOVING, STRETCHES } from './muscles.js';
 import { musicApp } from './music.js';
 import { either, fromKey, keyOf, running, weekOf } from './schedule.js';
 import * as S from './store.js';
+import { firstIn, lastOf, midRound, nextIn } from './superset.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -76,14 +78,42 @@ export const close = () => { dlg.close(); dlg.innerHTML = ''; onForm = null; };
 export const buttons = (ok, cls = '') => `<div class="row end"><button type="button" class="btn alt" data-act="close">Cancel</button><button class="btn ${cls}">${ok}</button></div>`;
 export const confirmBox = (title, text, ok, fn, cls = 'danger') => open(`<form class="stack"><h2>${esc(title)}</h2><p>${esc(text)}</p>${buttons(ok, cls)}</form>`, () => { close(); fn(); });
 
+/** Has the phone agreed not to clear the app's data by itself? Null until it answers. */
+let kept = null;
+export const keptText = () => (kept === null ? '' : kept ? 'Your phone has agreed not to clear it to free up space.' : 'Your phone could still clear it to free up space. Putting the app on your home screen makes that less likely.');
+/** Asks for that. Browsers often say no at first and yes once you use the app regularly, so it's asked again now and then. */
+export async function keepData() {
+  if (kept) return;
+  try { kept = (await navigator.storage.persisted()) || (await navigator.storage.persist()); } catch { kept = false; }
+  const p = $('#kept');
+  if (p) p.textContent = keptText();
+}
+/** Adds exercises that came with a link, unless you have the same one. Returns their ids here: { theirs: yours }. */
+export function mergeExercises(list) {
+  const map = {};
+  for (const e of list) {
+    const same = state.exercises.find((x) => x.name === e.name && x.anim === e.anim && x.mode === e.mode);
+    if (!same) state.exercises.push(e);
+    map[e.id] = (same || e).id;
+  }
+  return map;
+}
+
 // Looking things up
 let lately = null;
 /** Remembers the exercise you last did a set of. */
 export const didSet = (i) => { lately = i; };
-/** Number of the exercise to do next: the rest of the one you were on, then the ones below it, then any you skipped. -1 when every set is done. */
+/** Number of the exercise to do next: the rest of the one you were on, or the next in its superset, then the ones below it, then any you skipped. -1 when every set is done. */
 export function current(a) {
-  const left = (i) => i.sets.some((s) => !s.done), from = a.items.indexOf(lately), n = a.items.findIndex((i, k) => k >= from && left(i));
-  return n < 0 ? a.items.findIndex(left) : n;
+  const left = (i) => i.sets.some((s) => !s.done), at = a.items.indexOf(lately), on = at < 0 ? -1 : nextIn(a.items, at);
+  if (on >= 0) return on;
+  const from = at < 0 ? -1 : lastOf(a.items, at), below = a.items.findIndex((i, k) => k >= from && left(i)), n = below < 0 ? a.items.findIndex(left) : below;
+  return n < 0 ? n : firstIn(a.items, n);
+}
+/** Partway through a round of a superset: go straight to the next exercise. */
+export function inRound(a) {
+  const at = a.items.indexOf(lately), n = current(a);
+  return n > 0 && !!a.items[n].join && (at >= 0 ? midRound(a.items, at) : a.items[n - 1].sets.filter((s) => s.done).length > a.items[n].sets.filter((s) => s.done).length);
 }
 export const findEx = (id) => EXERCISES.find((e) => e.id === id) || state.exercises.find((e) => e.id === id);
 export const body = () => ({ ...state.profile, kg: S.latestKg(state) });
@@ -100,6 +130,25 @@ export async function sendLink({ title, text, url, says }) {
   open(`<form class="stack"><h2>Share ${esc(title)}</h2><p${local ? ' class="note"' : ''}>${local ? 'The app is running only on this computer, so this link won’t open for other people until it’s put online.' : says}</p><label>Link<input id="shareUrl" readonly value="${esc(url)}"></label>${buttons('Copy link')}</form>`, async () => {
     try { await navigator.clipboard.writeText(url); close(); toast('Link copied'); } catch { $('#shareUrl').select(); toast('Press and hold the link to copy it.'); }
   });
+}
+let message = '';
+/** Makes a code for a workout ('w') or plan ('p') and shows it, ready to copy or send. */
+export async function sendCode({ kind, title, packed, says }) {
+  let code;
+  try { code = await toCode(kind, packed); } catch { return toast('This browser is too old to make a code. Update it and try again.'); }
+  const site = location.href.split('#')[0].split('?')[0];
+  message = `${title}: a gym ${kind === 'p' ? 'plan' : 'workout'} for you. Open ${site}, go to Workouts, tap “Add with a code” and paste this in:\n\n${code}`;
+  open(`<form class="stack"><h2>Share ${esc(title)}</h2><p>Send this code to a friend. In the app, they go to Workouts, tap “Add with a code” and paste it in.</p><label>Code<textarea id="shareCode" class="code" readonly rows="5">${code}</textarea></label><p class="soft small">${says}</p>${navigator.share ? `<button type="button" class="btn alt wide" data-act="sendMessage">${icon('share')}Send with instructions</button>` : ''}${buttons('Copy code')}</form>`, async () => {
+    try { await navigator.clipboard.writeText(code); close(); toast('Code copied'); } catch { $('#shareCode').select(); toast('Press and hold the code to copy it.'); }
+  });
+}
+export const codeActs = {
+  async sendMessage() { try { await navigator.share({ text: message }); close(); } catch (e) { if (e.name !== 'AbortError') toast('That didn’t open. Copy the code instead.'); } },
+};
+/** Puts a file in your downloads. */
+export function saveFile(file) {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 20000);
 }
 /** For plans that change from week to week, the week a workout is in today: { week, focus, how, … } or null. */
 export function weekFor(wid) {
@@ -128,9 +177,9 @@ export function what(wid) {
 export const slotName = (x) => (x.open ? either(x.options.map((o) => what(o.wid).name)) : what(x.wid).name);
 /** Modes whose reps are really seconds. */
 export const isTimed = (mode) => mode === 'time' || mode === 'cardio';
-/** Rough length: 4 seconds a rep plus breaks. */
-export const guessMs = (w) => w.items.reduce((t, i) => t + i.sets * ((isTimed(findEx(i.exId).mode) ? i.reps : i.reps * 4) + i.rest), 0) * 1000;
-export const about = (w) => `${w.items.length} exercise${w.items.length === 1 ? '' : 's'}, about ${Math.max(1, Math.round(guessMs(w) / 60000))} min`;
+/** Rough length: 4 seconds a rep plus breaks. A superset has one break a round. */
+export const guessMs = (w, find = findEx) => w.items.reduce((t, i, n, l) => t + i.sets * ((isTimed(find(i.exId).mode) ? i.reps : i.reps * 4) + (l[n + 1]?.join ? 0 : i.rest)), 0) * 1000;
+export const about = (w, find) => `${w.items.length} exercise${w.items.length === 1 ? '' : 's'}, about ${Math.max(1, Math.round(guessMs(w, find) / 60000))} min`;
 export const guessKcal = (w) => C.calories(body(), C.EFFORT[w.effort].met, guessMs(w));
 
 // Formatting
@@ -182,6 +231,7 @@ const ICONS = {
   plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', clock: 'M12 7.5V12l3 2M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17', note: 'M6 3.5h12v17H6zM9.5 8.5h5M9.5 12h5M9.5 15.5h3',
   pause: 'M8.5 5v14M15.5 5v14', play: 'M8 5l11 7-11 7z', share: 'M12 15V4M8 7.5L12 3.5l4 4M5 12v8h14v-8', edit: 'M4 20h4L19.5 8.5l-4-4L4 16zM13 7l4 4', copy: 'M9 9h11v11H9zM5.5 15H4V4h11v1.5',
   music: 'M9 17.5V6l10.5-2.5v11.5M9 17.5a2.7 2.5 0 1 1-5.4 0a2.7 2.5 0 1 1 5.4 0M19.5 15a2.7 2.5 0 1 1-5.4 0a2.7 2.5 0 1 1 5.4 0', lock: 'M6 10.5h12V20H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3M12 14v2.5',
+  link: 'M9.5 14.5l5-5M8 11l-2.5 2.5a3.5 3.5 0 0 0 5 5L13 16M16 13l2.5-2.5a3.5 3.5 0 0 0-5-5L11 8', plate: 'M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5', flame: 'M12 3.5c.8 3.8 5.5 5.3 5.5 10.8a5.5 5.5 0 0 1-11 0c0-2.4 1.4-3.9 2.4-4.8.3 1.4.9 2.1 1.7 2.4-.3-3.4.3-6 1.4-8.4z', save: 'M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14',
   swap: 'M7.5 4L4 7.5 7.5 11M4 7.5h14M16.5 13l3.5 3.5-3.5 3.5M20 16.5H6', cup: 'M7.5 4h9v5.5a4.5 4.5 0 0 1-9 0zM7.5 5.5h-3V7a3 3 0 0 0 3 3M16.5 5.5h3V7a3 3 0 0 1-3 3M12 14v4.5M8.5 20h7',
   trash: 'M4.5 7h15M9.5 7V4h5v3M6.5 7l1 13h9l1-13', next: 'M9 5l7 7-7 7', back: 'M15 5l-7 7 7 7', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', video: 'M3.5 6.5h11v11h-11zM14.5 11l6-3.5v9l-6-3.5',
 };

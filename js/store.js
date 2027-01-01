@@ -1,9 +1,11 @@
 // Saved data. Everything read back (storage or a backup file) goes through sanitizeState.
 import { COLORS, EXERCISES, LIB, MODES, starterWorkouts } from './data.js';
 import { ANIMS } from './figures.js';
-import { EFFORT } from './calc.js';
+import { EFFORT, PARTS } from './calc.js';
 import { cleanMusic } from './music.js';
+import { cleanKit } from './plates.js';
 import { isKey, isTime } from './schedule.js';
+import { tidy } from './superset.js';
 import { isRoute } from './track.js';
 
 export const KEY = 'gym.v1';
@@ -45,10 +47,10 @@ export function safeUrl(v) {
 export const cleanExercise = (e) => ({ id: id(e.id), name: str(e.name, 60).trim() || 'Exercise', anim: ANIMS.includes(e.anim) ? e.anim : 'squat', mode: pick(e.mode, MODES, 'reps') });
 /** The low end of a rep range such as 8 to 12. Spread next to its top. */
 const range = (low, top) => (low && num(low, 1, 14400) === low && Math.round(low) < top ? { low: int(low, 1, 14400) } : {});
-export const cleanItem = (i) => ({ exId: id(i.exId), sets: int(i.sets, 1, 20, 3), reps: int(i.reps, 1, 14400, 10), ...range(i.low, int(i.reps, 1, 14400, 10)), rest: int(i.rest, 0, 900, 90), weight: num(i.weight, 0, 2000) || null, video: safeUrl(i.video), ...memo(i.note) });
+export const cleanItem = (i) => ({ exId: id(i.exId), sets: int(i.sets, 1, 20, 3), reps: int(i.reps, 1, 14400, 10), ...range(i.low, int(i.reps, 1, 14400, 10)), rest: int(i.rest, 0, 900, 90), weight: num(i.weight, 0, 2000) || null, video: safeUrl(i.video), ...memo(i.note), ...(i.join === true && { join: true }) });
 /** Workouts saved before colours existed get a steady one from their id. */
 const colorOf = (w) => LIB[w.id]?.color ?? [...String(w.id)].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length;
-export const cleanWorkout = (w) => ({ id: id(w.id), color: int(w.color, 0, COLORS.length - 1, colorOf(w)), name: str(w.name, 60).trim() || 'Workout', effort: pick(w.effort, EFFORT, 'moderate'), video: safeUrl(w.video), ...memo(w.note), items: arr(w.items, 40).map(cleanItem) });
+export const cleanWorkout = (w) => ({ id: id(w.id), color: int(w.color, 0, COLORS.length - 1, colorOf(w)), name: str(w.name, 60).trim() || 'Workout', effort: pick(w.effort, EFFORT, 'moderate'), video: safeUrl(w.video), ...memo(w.note), items: tidy(arr(w.items, 40).map(cleanItem)) });
 
 const cleanPlan = (p, ok) => {
   const days = arr(p.days, 50).filter((d) => ok(d.wid)).map((d) => ({ dow: int(d.dow, 0, 6, 0), time: isTime(d.time) ? d.time : '18:00', wid: d.wid }));
@@ -59,7 +61,7 @@ function cleanActive(a) {
   if (!a || typeof a !== 'object' || !['workout', 'run'].includes(a.type) || num(a.startedAt, 0, T) === null) return null;
   const cd = a.cd && num(a.cd.endsAt, 0, T) !== null
     ? { kind: a.cd.kind === 'work' ? 'work' : 'break', endsAt: a.cd.endsAt, total: num(a.cd.total, 1000, 1.44e7, 60000), ei: int(a.cd.ei, 0, 99, 0), si: int(a.cd.si, 0, 99, 0) } : null;
-  const items = arr(a.items, 40).map((i) => [i, cleanExercise({ ...i, id: i.exId }), arr(i.sets, 20)]).map(([i, e, sets]) => ({ ...e, exId: e.id, rest: int(i.rest, 0, 900, 90), target: int(i.target, 1, 14400, 10), ...range(i.low, int(i.target, 1, 14400, 10)), targetW: num(i.targetW, 0, 2000), video: safeUrl(i.video), ...memo(i.note), sets: (sets.length ? sets : [{}]).map((s) => ({ ...cleanSet(s), done: s.done === true })) }));
+  const items = tidy(arr(a.items, 40).map((i) => [i, cleanExercise({ ...i, id: i.exId }), arr(i.sets, 20)]).map(([i, e, sets]) => ({ ...e, exId: e.id, rest: int(i.rest, 0, 900, 90), target: int(i.target, 1, 14400, 10), ...range(i.low, int(i.target, 1, 14400, 10)), targetW: num(i.targetW, 0, 2000), video: safeUrl(i.video), ...memo(i.note), ...(i.join === true && { join: true }), ...(Array.isArray(i.warm) && { warm: i.warm.slice(0, 5).map((x) => x === true) }), sets: (sets.length ? sets : [{}]).map((s) => ({ ...cleanSet(s), done: s.done === true })) })));
   if (cd?.kind === 'work' && !items[cd.ei]?.sets[cd.si]) return null;
   return { type: a.type, wid: str(a.wid, 40), color: int(a.color, 0, COLORS.length - 1, 4), name: str(a.name, 60), effort: pick(a.effort, EFFORT, 'moderate'), startedAt: a.startedAt, pausedAt: num(a.pausedAt, 0, T), pausedMs: num(a.pausedMs, 0, T, 0), cd, items, ...(a.type === 'run' && (a.place === 'treadmill' ? { place: a.place } : { ...goal(a.goal), ...(a.hit === true && { hit: true }), ...cleanTrack(a.track) })) };
 }
@@ -69,15 +71,17 @@ export function sanitizeState(s) {
   const p = s.profile || {}, u = s.units || {};
   const exercises = arr(s.exercises, 500).map(cleanExercise).filter((e) => !EXERCISES.some((b) => b.id === e.id));
   const known = new Set([...EXERCISES, ...exercises].map((e) => e.id));
-  const workouts = Array.isArray(s.workouts) ? arr(s.workouts, 500).map(cleanWorkout).map((w) => ({ ...w, items: w.items.filter((i) => known.has(i.exId)) })) : starterWorkouts();
+  const workouts = Array.isArray(s.workouts) ? arr(s.workouts, 500).map(cleanWorkout).map((w) => ({ ...w, items: tidy(w.items.filter((i) => known.has(i.exId))) })) : starterWorkouts();
   const real = (wid) => wid === 'run' || workouts.some((w) => w.id === wid);
-  const plans = arr(s.plans, 200).map((p) => cleanPlan(p, real)), pr = s.prefs || {};
+  const plans = arr(s.plans, 200).map((p) => cleanPlan(p, real)), pr = s.prefs || {}, kept = s.backup && typeof s.backup === 'object' ? s.backup : {};
   // Older data had room for one running plan, in `schedule`.
   const running = arr(s.running ?? [s.schedule], 50).filter((r, n, l) => isKey(r.start) && plans.some((p) => p.id === r.planId) && l.findIndex((x) => x.planId === r.planId) === n).map((r) => ({ planId: r.planId, start: r.start, ...(isKey(r.from) && r.from > r.start && { from: r.from }) }));
   return {
     profile: { heightCm: num(p.heightCm, 50, 280), age: num(p.age, 5, 120), sex: pick(p.sex, { male: 1, female: 1 }, '') },
     units: { weight: u.weight === 'lb' ? 'lb' : 'kg', dist: u.dist === 'mi' ? 'mi' : 'km' },
     weights: arr(s.weights, 20000).filter((w) => num(w.kg, 1, 700) !== null && num(w.t, 0, T) !== null).map((w) => ({ id: id(w.id), t: w.t, kg: num(w.kg, 1, 700) })),
+    measures: arr(s.measures, 20000).filter((m) => typeof m.part === 'string' && Object.hasOwn(PARTS, m.part) && num(m.cm, 1, 400) !== null && num(m.t, 0, T) !== null).map((m) => ({ id: id(m.id), t: m.t, part: m.part, cm: num(m.cm, 1, 400) })),
+    backup: { at: num(kept.at, 0, T), later: num(kept.later, 0, T) },
     exercises,
     workouts,
     plans,
@@ -85,7 +89,7 @@ export function sanitizeState(s) {
     picks: Object.fromEntries(Object.entries(s.picks && typeof s.picks === 'object' ? s.picks : {}).filter(([k, v]) => isKey(k) && running.some((r) => r.planId === v)).slice(-2000)),
     skips: Array.isArray(s.skips) ? [...new Set(s.skips.filter(isKey))].slice(0, 2000) : [],
     extras: arr(s.extras, 2000).filter((e) => isKey(e.date) && isTime(e.time) && real(e.wid)).map((e) => ({ id: id(e.id), date: e.date, time: e.time, wid: e.wid, ...(plans.some((p) => p.id === e.plan) && { plan: e.plan, ...(isKey(e.of) && { of: e.of }) }) })),
-    prefs: { notify: pr.notify === true, lead: [15, 30, 60, 120].includes(pr.lead) ? pr.lead : 60, ...(num(pr.rest, 0, 900) !== null && { rest: int(pr.rest, 0, 900) }), ...(pr.place === 'treadmill' && { place: pr.place }), ...goal(pr.goal) },
+    prefs: { notify: pr.notify === true, lead: [15, 30, 60, 120].includes(pr.lead) ? pr.lead : 60, ...(num(pr.rest, 0, 900) !== null && { rest: int(pr.rest, 0, 900) }), ...(pr.place === 'treadmill' && { place: pr.place }), ...(pr.sound === true && { sound: true }), ...goal(pr.goal), ...(cleanKit(pr.kit) && { kit: cleanKit(pr.kit) }) },
     calendar: typeof s.calendar === 'string' ? s.calendar.slice(0, 200000) : null,
     sessions: arr(s.sessions, 20000).filter((x) => num(x.t, 0, T) !== null).map((x) => ({
       id: id(x.id), t: x.t, wid: str(x.wid, 40), name: str(x.name, 60) || 'Workout', ms: num(x.ms, 0, 8.64e7, 0), kcal: num(x.kcal, 0, 50000), ...memo(x.note),

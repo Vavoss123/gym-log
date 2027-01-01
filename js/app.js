@@ -1,19 +1,25 @@
+import { barActs, platesBtn, platesText, warmCard } from './bar.js';
 import { advise, keyFor, record } from './bests.js';
 import * as C from './calc.js';
-import { COLORS, demo, EXERCISES, FLAT, LIB, MODES, othersFor } from './data.js';
+import { fromCode } from './code.js';
+import { COLORS, demo, EXERCISES, FLAT, LIB, MODES, othersFor, PLANS } from './data.js';
 import { ANIMS, ANIM_NAMES, muscles } from './figures.js';
 import * as S from './store.js';
-import { nextUp } from './schedule.js';
-import { codeFrom, decodeWorkout, encodeWorkout } from './share.js';
+import { keyOf, nextUp } from './schedule.js';
+import { codeFrom, decodePlan, decodeWorkout, encodeWorkout, planFrom } from './share.js';
 import { bindCharts, resetCharts } from './charts.js';
 import { LEON_WEEKS } from './leon.js';
 import { draftBox } from './drafts.js';
 import { fixActs, fixes, fixInput, fixViews } from './fix.js';
-import { $, about, arrived, bests, bestText, body, buttons, calm, clipOf, close, commit, confirmBox, current, damaged, didSet, dlg, changeText, dropDown, du, esc, faceOf, fig, findEx, go, goal, gone, guessKcal, hooks, icon, isTimed, kg, km, minutes, moving, musicFor, needStats, newBests, noteBox, open, playBtn, poster, recordText, said, sendLink, setState, setText, slotName, state, still, store, submitDialog, sync, thisWeek, tight, toast, today, train, weekFor, what, whenText, wonLine, wu } from './core.js';
+import { $, about, arrived, bests, bestText, body, buttons, calm, clipOf, close, codeActs, commit, confirmBox, current, damaged, didSet, dlg, changeText, dropDown, du, esc, faceOf, fig, findEx, go, goal, gone, guessKcal, hooks, icon, inRound, isTimed, keepData, keptText, keyText, kg, km, mergeExercises, minutes, moving, musicFor, needStats, newBests, noteBox, open, playBtn, poster, recordText, said, saveFile, sendCode, setState, setText, slotName, state, still, store, submitDialog, sync, thisWeek, tight, toast, today, train, weekFor, what, whenText, wonLine, wu } from './core.js';
 import { gpsActs, gpsSync, outdoors, paintRun, runNotes, runNumbers } from './gps.js';
 import { lockActs, lockBtn, paintLock } from './lock.js';
 import { facts, lastNote, logActs, progressView, runForm, runList, weigh, worksCard } from './log.js';
+import { measure, measureActs } from './measure.js';
 import { planned, tally, worksOf } from './muscles.js';
+import { playerActs, videoLink } from './player.js';
+import { monthView, paintMonth, summaryActs } from './summary.js';
+import { groups, joinItems, lastOf, midRound, moveItem, paired, removeItem, split, tidy } from './superset.js';
 import { forgetWorkout, inPlans, mirror, notify, planActs, planDrafting, planInput, planViews, remind, reminderSettings, resetPlanDraft } from './planner.js';
 
 const app = $('#app'), dock = $('#dock');
@@ -21,7 +27,7 @@ const TICK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3.5" stroke-lin
 let draft = null, lastId = '', just = '';
 /** The workout you've just finished, if it's still in your history. */
 const lastDone = () => state.sessions.find((s) => s.id === lastId);
-const edits = draftBox(store, 'workouts', (id) => state.workouts.find((w) => w.id === id), (d) => { d.items = d.items.filter((i) => findEx(i.exId)); });
+const edits = draftBox(store, 'workouts', (id) => state.workouts.find((w) => w.id === id), (d) => { d.items = tidy(d.items.filter((i) => findEx(i.exId))); });
 /** Exercises opened or closed by hand during a workout. The one you're on is open by itself. */
 const opened = new Map(), noting = new Set();
 const allEx = () => [...state.exercises, ...EXERCISES];
@@ -31,11 +37,20 @@ const usualRest = (mode) => (mode === 'cardio' ? 0 : state.prefs.rest ?? 90);
 // ---------- Shared pieces ----------
 /** Progress through a workout as a loaded bar: one plate per exercise, filling as sets are ticked. */
 const barbell = (items) => `<div class="bar" aria-hidden="true">${items.map((i) => `<span class="plate-side" style="--fill:${(100 * i.sets.filter((s) => s.done).length) / i.sets.length}%;height:${Math.min(100, 38 + i.sets.length * 12)}%"></span>`).join('')}</div>`;
-const video = (url, text = 'Watch video') => (S.safeUrl(url) ? `<a class="link clip" href="${esc(S.safeUrl(url))}" target="_blank" rel="noopener noreferrer">${icon('video')}${text}</a>` : '');
-const clip = (i) => { const c = clipOf(i); return c ? video(c.url, c.text) : ''; };
+const video = (url, text, more) => (S.safeUrl(url) ? videoLink(S.safeUrl(url), text, more) : '');
+const clip = (i, name, at) => { const c = clipOf(i); return c ? video(c.url, c.text, { name, ex: i.exId, at }) : ''; };
+/** What a video belongs to: w:workout:n for a saved workout, d:n in the editor, a:n in the workout you're doing. Without n it's the whole workout's. */
+function withVideo(at, ex) {
+  const [kind, a, b] = at.split(':'), list = (w, n) => (n === undefined ? w : w?.items[n]?.exId === ex ? w.items[n] : w?.items.find((i) => i.exId === ex));
+  return kind === 'd' ? list(draft, a) : kind === 'a' ? list(state.active, a) : list(state.workouts.find((w) => w.id === a), b);
+}
+const partBtn = (at, ex = '', name = '') => `<div><button type="button" class="link" data-act="clipPart" data-at="${at}" data-ex="${esc(ex)}" data-name="${esc(name)}">${icon('clock')}Choose the part that plays</button></div>`;
 /** Which week of its plan a workout is in, when that changes what you do. */
 const weekNote = (wid) => { const p = weekFor(wid); return p ? `<p class="note"><b>Week ${p.week} of ${LEON_WEEKS}. ${p.focus}.</b> ${p.how}</p>` : ''; };
-const exRows = (w, find = findEx) => w.items.map((i) => { const e = find(i.exId); return `<li class="ex">${fig(e.anim)}<div class="grow"><h3>${esc(e.name)}</h3><p>${goal(e, i)}${i.rest ? `, ${C.clock(i.rest * 1000)} break` : ', no break'}</p>${said(i.note)}${clip(i)}</div></li>`; }).join('');
+const breakWords = (sec) => (sec ? `${C.clock(sec * 1000)} break` : 'no break');
+/** Draws exercises in order, with each superset in a group of its own. */
+const grouped = (items, row, wrap) => groups(items).map(([a, b]) => { const html = items.slice(a, b).map((i, k) => row(i, a + k, b - a > 1)).join(''); return b - a > 1 ? wrap(html, a, b) : html; }).join('');
+const exRows = (w, find = findEx, saved = false) => grouped(w.items, (i, n, pair) => { const e = find(i.exId); return `<li class="ex">${fig(e.anim)}<div class="grow"><h3>${esc(e.name)}</h3><p>${goal(e, i)}${pair ? '' : `, ${breakWords(i.rest)}`}</p>${said(i.note)}${clip(i, e.name, saved ? `w:${w.id}:${n}` : '')}</div></li>`; }, (html, a, b) => `<li class="super"><p><b>Superset</b> <span class="soft small">One after the other, then ${w.items[b - 1].rest ? `a ${breakWords(w.items[b - 1].rest)}` : 'straight round again'}</span></p><ul class="list">${html}</ul></li>`);
 
 // ---------- Views ----------
 const views = {
@@ -44,7 +59,7 @@ const views = {
     <div class="stack">${planDrafting() ? `<p class="note">You’re partway through a plan. <a href="#/editplan/${planDrafting().id}">Back to your plan</a></p>` : ''}
     ${edits.unsaved().map((d) => `<p class="note">You have unsaved changes to “${esc(d.name || 'New workout')}”. <a href="#/edit/${esc(d.id)}">Keep editing</a></p>`).join('')}${needStats()}</div>
     ${state.workouts.length ? `<div class="posters">${state.workouts.map((w) => poster({ ...what(w.id), href: `#/workout/${w.id}`, more: playBtn(w.id, w.name) })).join('')}</div>` : '<p class="panel">No workouts yet. Make a new one, or add one from a link.</p>'}
-    <button class="link" data-act="paste">Add a workout from a link</button>`,
+    <button class="link" data-act="paste">Add with a code</button>`,
 
   workout(id) {
     const w = state.workouts.find((x) => x.id === id);
@@ -53,7 +68,7 @@ const views = {
     return `<div class="bleed">${poster({ ...what(id), says: `${about(now)}${k ? ` and ${Math.round(k)} kcal` : ''}. ${C.EFFORT[w.effort].label} effort.`, tag: 'h1', cls: 'hero', moves: true, top: '<a class="back" href="#/workouts">All workouts</a>', more: `<button class="btn big" data-act="start" data-id="${w.id}">Start workout</button>` })}</div>
       <div class="stack"><div class="grid3"><a class="btn alt" href="#/edit/${w.id}">${icon('edit')}Edit</a><button class="btn alt" data-act="share" data-id="${w.id}">${icon('share')}Share</button><button class="btn alt" data-act="copy" data-id="${w.id}">${icon('copy')}Copy</button></div>${weekNote(id)}${musicFor(id) ? `<div>${musicFor(id)}</div>` : ''}
       <section class="panel stack">${noteBox('workout:' + id, 'Notes', w.note, 'Anything to remember for this workout')}${lastNote(id)}</section>
-      ${w.video ? `<div>${video(w.video, 'Watch workout video')}</div>` : ''}${w.items.length ? `<div class="head tight"><h2>Exercises</h2><button class="link" id="wbreaks" data-act="workoutBreaks" data-id="${w.id}">${icon('clock')}Change breaks</button></div>` : ''}<ul class="list">${exRows(now)}</ul>${worksCard('What it works', planned(items, findEx))}<div><button class="link danger" data-act="delWorkout" data-id="${w.id}">${icon('trash')}Delete workout</button></div></div>`;
+      ${w.video ? `<div>${video(w.video, 'Watch workout video', { name: w.name, at: `w:${w.id}` })}</div>` : ''}${w.items.length ? `<div class="head tight"><h2>Exercises</h2><button class="link" id="wbreaks" data-act="workoutBreaks" data-id="${w.id}">${icon('clock')}Change breaks</button></div>` : ''}<ul class="list">${exRows(now, findEx, true)}</ul>${worksCard('What it works', planned(items, findEx))}<div><button class="link danger" data-act="delWorkout" data-id="${w.id}">${icon('trash')}Delete workout</button></div></div>`;
   },
 
   edit(id) {
@@ -67,12 +82,12 @@ const views = {
       <label>Name<input data-draft="name" maxlength="60" value="${esc(draft.name)}" placeholder="Leg day"></label>
       <div class="split"><fieldset><legend>Colour</legend><div class="swatches">${COLORS.map((c, n) => `<label class="c${n}"><input type="radio" name="color" data-draft="color" value="${n}" ${draft.color === n ? 'checked' : ''} aria-label="${c}"></label>`).join('')}</div></fieldset>
       <label>Effort, for calories<select data-draft="effort">${Object.entries(C.EFFORT).map(([k, e]) => `<option value="${k}" ${draft.effort === k ? 'selected' : ''}>${e.label}</option>`).join('')}</select></label></div>
-      ${more(draft.note || draft.video, 'Notes and video', `<label>Notes<textarea data-draft="note" rows="2" maxlength="1000" placeholder="Anything to remember for this workout">${esc(draft.note)}</textarea></label><label>Video link<input data-draft="video" inputmode="url" value="${esc(draft.video)}" placeholder="https://youtu.be/…"></label>`)}
+      ${more(draft.note || draft.video, 'Notes and video', `<label>Notes<textarea data-draft="note" rows="2" maxlength="1000" placeholder="Anything to remember for this workout">${esc(draft.note)}</textarea></label><label>Video link<input data-draft="video" inputmode="url" value="${esc(draft.video)}" placeholder="https://youtu.be/…"></label>${partBtn('d', '', draft.name)}`)}
       <div class="head tight"><h2>Exercises</h2>${draft.items.length > 1 ? `<button class="link" id="allBreaks" data-act="allBreaks">${icon('clock')}Change breaks</button>` : ''}</div>
-      ${draft.items.map((i, n) => { const e = findEx(i.exId), c = e.mode === 'cardio'; return `<section class="panel stack"><div class="row">${still(e.anim)}<h3 class="grow">${esc(e.name)}</h3><button class="round danger" data-act="dropItem" data-n="${n}" aria-label="Remove ${esc(e.name)}">${icon('trash')}</button></div>
-        <div class="${e.mode === 'weight' ? 'grid4' : 'grid3'}">${f(n, 'sets', 'Sets', i.sets)}${c ? f(n, 'mins', 'Minutes', i.mins ?? minutes(i.reps)) : f(n, 'reps', e.mode === 'time' ? 'Seconds' : 'Reps', i.low && typeof i.reps === 'number' ? `${i.low}-${i.reps}` : i.reps)}${e.mode === 'weight' ? f(n, 'wt', `Weight, ${wu()}`, i.wt ?? (i.weight ? C.fmtWeight(i.weight, wu()) : '')) : ''}${f(n, 'rest', 'Break, sec', i.rest)}</div>
-        <div class="row ends">${more(i.note || i.video, 'Note and video', `<label>Note<textarea data-item="${n}" data-k="note" rows="2" maxlength="1000" placeholder="${c ? 'Speed, incline settings…' : 'Seat height, grip, cues…'}">${esc(i.note)}</textarea></label><label>Video link<input data-item="${n}" data-k="video" inputmode="url" value="${esc(i.video)}" placeholder="https://youtu.be/…"></label>${demo(i.exId) ? `<p class="soft small">Leave it empty to use the one by ${esc(demo(i.exId).by)}.</p>` : ''}`)}<div class="tools">${mover(n, -1, 'up', !n)}${mover(n, 1, 'down', n === draft.items.length - 1)}</div></div></section>`; }).join('')}
-      <button class="btn alt wide" data-act="pick">${icon('plus')}Add exercise</button>
+      ${grouped(draft.items, (i, n) => { const e = findEx(i.exId), c = e.mode === 'cardio', rests = lastOf(draft.items, n) === n; return `<section class="panel stack"><div class="row">${still(e.anim)}<h3 class="grow">${esc(e.name)}</h3><button class="round danger" data-act="dropItem" data-n="${n}" aria-label="Remove ${esc(e.name)}">${icon('trash')}</button></div>
+        <div class="${e.mode === 'weight' && rests ? 'grid4' : 'grid3'}">${f(n, 'sets', 'Sets', i.sets)}${c ? f(n, 'mins', 'Minutes', i.mins ?? minutes(i.reps)) : f(n, 'reps', e.mode === 'time' ? 'Seconds' : 'Reps', i.low && typeof i.reps === 'number' ? `${i.low}-${i.reps}` : i.reps)}${e.mode === 'weight' ? f(n, 'wt', `Weight, ${wu()}`, i.wt ?? (i.weight ? C.fmtWeight(i.weight, wu()) : '')) : ''}${rests ? f(n, 'rest', 'Break, sec', i.rest) : ''}</div>
+        <div class="row ends">${more(i.note || i.video, 'Note and video', `<label>Note<textarea data-item="${n}" data-k="note" rows="2" maxlength="1000" placeholder="${c ? 'Speed, incline settings…' : 'Seat height, grip, cues…'}">${esc(i.note)}</textarea></label><label>Video link<input data-item="${n}" data-k="video" inputmode="url" value="${esc(i.video)}" placeholder="https://youtu.be/…"></label>${demo(i.exId) ? `<p class="soft small">Leave it empty to use the one by ${esc(demo(i.exId).by)}.</p>` : ''}${partBtn(`d:${n}`, i.exId, e.name)}`)}<div class="tools">${mover(n, -1, 'up', !n)}${mover(n, 1, 'down', n === draft.items.length - 1)}</div></div></section>`; }, (html, a) => superset(html, 'splitEdit', a))}
+      ${draft.items.length > 1 ? `<div><button class="link" id="joinEdit" data-act="joinEdit">${icon('link')}Make a superset</button></div>` : ''}<button class="btn alt wide" data-act="pick">${icon('plus')}Add exercise</button>
       <div class="grid2"><button class="btn alt" data-act="cancelEdit">Discard changes</button><button class="btn" data-act="saveEdit">Save workout</button></div></div>`;
   },
 
@@ -81,7 +96,7 @@ const views = {
     if (!a || a.type !== 'workout') return gone('No workout running.');
     const cur = current(a), w = state.workouts.find((x) => x.id === a.wid);
     return `<div class="live c${a.color}"><div class="clockhead ${a.pausedAt ? 'paused' : ''}"><div class="clocks"><div class="grow"><div class="total" data-total></div><p class="soft small">${a.pausedAt ? 'Paused' : 'Total time'}<span data-kcal></span></p></div><button id="pause" class="round big" data-act="pause" aria-label="${a.pausedAt ? 'Resume' : 'Pause'}">${icon(a.pausedAt ? 'play' : 'pause')}</button><button class="btn" data-act="finish">Finish</button></div><div class="barrow">${barbell(a.items)}${lockBtn()}</div></div>
-      <div class="stack"><h1>${esc(a.name)}</h1>${musicFor(a.wid) ? `<div>${musicFor(a.wid)}</div>` : ''}${weekNote(a.wid)}${said(w?.note)}${lastNote(a.wid)}${needStats()}<div class="boxes">${a.items.map((i, n) => exercise(i, n, cur)).join('')}</div>
+      <div class="stack"><h1>${esc(a.name)}</h1>${musicFor(a.wid) ? `<div>${musicFor(a.wid)}</div>` : ''}${weekNote(a.wid)}${said(w?.note)}${lastNote(a.wid)}${needStats()}<div class="boxes">${grouped(a.items, (i, n) => exercise(i, n, cur), (html, from) => superset(html, 'splitLive', from))}</div>
       <button class="btn alt wide" id="addLive" data-act="addLive">${icon('plus')}Add exercise</button><button class="btn big wide" data-act="finish">Finish workout</button><div><button class="link danger" data-act="abandon">${icon('trash')}Discard this workout</button></div></div></div>`;
   },
 
@@ -108,7 +123,7 @@ const views = {
       ${state.runs.length ? `<div class="head tight"><h2>Recent runs</h2><a class="link" href="#/progress/runs">See progress</a></div><div>${runList(5)}</div>` : '<p class="soft">Your runs will be listed here with distance and pace.</p>'}</div>`;
   },
 
-  progress: progressView,
+  progress: progressView, month: monthView,
 
   you() {
     const p = state.profile, lb = wu() === 'lb', w = S.latestKg(state), inches = p.heightCm ? Math.round(p.heightCm / 2.54) : null;
@@ -126,7 +141,7 @@ const views = {
       <p class="soft small">${k ? `45 minutes at moderate effort is about ${Math.round(k)} kcal for you. ` : ''}Calories are estimates from your height, weight, age, sex and effort, and can easily be 20% out. Age and sex make them closer.</p></form>
       ${reminderSettings()}
       ${state.exercises.length ? `<section class="panel"><h2>Your exercises</h2><ul class="list log">${state.exercises.map((e) => `<li><span class="grow">${esc(e.name)}</span><span class="tools"><button class="round" data-act="editEx" data-id="${e.id}" aria-label="Edit ${esc(e.name)}">${icon('edit')}</button><button class="round danger" data-act="delEx" data-id="${e.id}" aria-label="Delete ${esc(e.name)}">${icon('trash')}</button></span></li>`).join('')}</ul></section>` : ''}
-      <section class="panel stack"><h2>Backup</h2><p>Everything is stored only on this device. Clearing your browser data deletes it, so save a backup now and then.</p><div class="grid2"><button class="btn alt" data-act="export">Save</button><button class="btn alt" data-act="import">Restore</button></div></section></div>`;
+      <section class="panel stack"><h2>Backup</h2><p>Everything is stored only on this device. Clearing your browser data deletes it, so save a backup now and then.</p><p class="soft small" id="kept">${keptText()}</p><p><b>${state.backup.at === null ? 'No backup yet' : `Last backup: ${keyText(keyOf(new Date(state.backup.at)), { day: 'numeric', month: 'long', year: 'numeric' })}`}</b></p><div class="grid2"><button class="btn alt" data-act="export">Save</button><button class="btn alt" data-act="import">Restore</button></div></section></div>`;
   },
 
   shared(code) {
@@ -135,7 +150,7 @@ const views = {
     shared = d;
     const anim = faceOf(d.workout.items, (id) => d.exercises.find((e) => e.id === id) || findEx(id));
     return `<div class="bleed">${poster({ color: d.workout.color, name: d.workout.name, anim, says: `${d.workout.items.length} exercise${d.workout.items.length === 1 ? '' : 's'}. ${C.EFFORT[d.workout.effort].label} effort.`, tag: 'h1', cls: 'hero', moves: true, top: '<p class="when">Shared with you</p>', more: '<button class="btn big" data-act="saveShared">Save to my workouts</button>' })}</div>
-      <div class="stack">${video(d.workout.video, 'Watch workout video')}<a class="btn alt wide" href="#/workouts">Not now</a><ul class="list">${exRows(d.workout, (id) => d.exercises.find((e) => e.id === id) || findEx(id))}</ul></div>`;
+      <div class="stack">${video(d.workout.video, 'Watch workout video', { name: d.workout.name })}<a class="btn alt wide" href="#/workouts">Not now</a><ul class="list">${exRows(d.workout, (id) => d.exercises.find((e) => e.id === id) || findEx(id))}</ul></div>`;
   },
 };
 let shared = null;
@@ -151,6 +166,9 @@ function lastSets(exId) {
 }
 const hint = (i, k) => { const last = lastSets(i.exId), p = last[Math.min(k, last.length - 1)]; const now = i.sets.slice(0, k).findLast((s) => s.done && s.w !== null); return { w: now?.w ?? i.targetW ?? p?.w ?? null, r: p?.r ?? i.low ?? i.target }; };
 /** The exercise you're on: the first with a set still to do. */
+/** The break after an exercise. In a superset it's the one at the end of the round. */
+const restOf = (n) => state.active.items[lastOf(state.active.items, +n)].rest;
+const unfinished = (i) => i.sets.some((s) => !s.done);
 /** An exercise as it goes into a running workout, before its sets. */
 const live = (e, o) => ({ ...e, exId: e.id, targetW: null, video: '', ...o });
 /** Does the saved workout have this exercise too? If not, it was swapped in or added for today. */
@@ -170,20 +188,24 @@ function advice(i) {
   const text = { up: () => `You got every rep at ${kg(a.from)}. Try ${w} today.`, stay: () => `Stay at ${w} until every set reaches ${i.target} reps.`, sets: () => `Do ${Math.min(i.sets.length, 3)} full sets at ${w}, then go up.`, stuck: () => `That’s ${a.tries} tries at ${kg(a.from)}. Drop to ${w} and build back up.`, back: () => `It’s been ${a.weeks} weeks. Ease back in at ${w}.` }[a.kind]();
   return `<div class="tip"><p>${tight(text)}</p>${now === null || Math.abs(now - a.w) > 0.01 ? `<button class="link" id="use${n}" data-act="useWeight" data-n="${n}" data-w="${a.w}">Use ${w}</button>` : ''}</div>`;
 }
+/** What's on the bar for the next set of an exercise, in kg. */
+const nextWeight = (i) => { const k = Math.max(0, i.sets.findIndex((s) => !s.done)); return i.sets[k].w ?? hint(i, k).w; };
+/** A superset's exercises, held together. */
+const superset = (html, act, n) => `<section class="super" aria-label="Superset"><div class="row ends"><p><b>Superset</b> <span class="soft small">One after the other, then your break</span></p><button class="link" id="${act}${n}" data-act="${act}" data-n="${n}">Split up</button></div>${html}</section>`;
 function exercise(i, n, cur) {
   const did = i.sets.filter((s) => s.done).length, all = did === i.sets.length, show = opened.get(n) ?? n === cur, name = esc(i.name), won = recordNow(i), best = bests().best.get(keyFor(i));
   const head = `<h2 class="exhead"><button id="h${n}" data-act="toggleEx" data-n="${n}" aria-expanded="${show}">${show ? fig(i.anim) : still(i.anim)}<span class="grow">${name}<span class="soft small">${goal(i, { sets: i.sets.length, reps: i.target, low: i.low, weight: i.targetW })}${won && !show ? '. New best' : ''}</span></span><span class="count">${all ? TICK : `${did}/${i.sets.length}`}</span></button></h2>`;
   if (!show) return `<section class="panel box ${all ? 'finished' : ''}">${head}</section>`;
   const last = lastSets(i.exId), wt = i.mode === 'weight', time = i.mode === 'time', cardio = i.mode === 'cardio', flat = cardio && FLAT.has(i.anim), next = i.sets.findIndex((s) => !s.done), kind = wt || flat ? '' : cardio ? 'run' : time ? 'solo' : 'nowt';
   const field = (k, key, label, value, hintText = '') => `<input id="${key}${n}-${k}" data-set="${n},${k}" data-k="${key}" inputmode="${key === 'r' ? 'numeric' : 'decimal'}" autocomplete="off" aria-label="${name} set ${k + 1}, ${label}" value="${value}" placeholder="${hintText}">`;
-  return `<section class="panel box">${head}${last.length ? `<p class="soft small">Last time: ${last.map((s) => setText(s, i.mode)).join(', ')}${best && !won ? `<br>Best: ${bestText(best, i.mode)}` : ''}</p>` : ''}${won ? wonLine(recordText(won)) : ''}${advice(i)}${clip(i)}
+  return `<section class="panel box">${head}${last.length ? `<p class="soft small">Last time: ${last.map((s) => setText(s, i.mode)).join(', ')}${best && !won ? `<br>Best: ${bestText(best, i.mode)}` : ''}</p>` : ''}${won ? wonLine(recordText(won)) : ''}${advice(i)}${clip(i, i.name, `a:${n}`)}<div id="warm${n}">${warmCard(i, n, nextWeight(i))}</div>
     <div class="set cols ${kind}"><span></span>${wt ? `<span>${wu()}</span><span>reps</span>` : cardio ? `<span>min</span><span>${du()}</span>${flat ? '' : '<span>incline %</span>'}` : time ? '<span>seconds</span><span></span>' : '<span>reps</span>'}<span>done</span></div>
     ${i.sets.map((s, k) => { const h = hint(i, k); return `<div class="set ${s.done ? 'done' : ''} ${k === next ? 'next' : ''} ${kind}"><b>${k + 1}</b>
       ${cardio ? field(k, 'min', 'minutes', s.r === null ? '' : minutes(s.r), minutes(h.r)) + field(k, 'd', `distance in ${du()}`, s.d ? C.fmtDist(s.d, du()) : '') + (flat ? '' : field(k, 'g', 'incline in percent', s.g ?? ''))
         : `${wt ? field(k, 'w', `weight in ${wu()}`, s.w === null ? '' : C.fmtWeight(s.w, wu()), h.w === null ? '' : C.fmtWeight(h.w, wu())) : ''}${field(k, 'r', time ? 'seconds' : 'reps', s.r ?? '', h.r)}`}
       ${time ? `<button id="g${n}-${k}" class="tick go" data-act="work" data-n="${n}" data-s="${k}" aria-label="Time ${name} set ${k + 1}">${icon('play')}</button>` : ''}
       <button id="t${n}-${k}" class="tick ${just === `${n}-${k}` ? 'pop' : ''}" data-act="tick" data-n="${n}" data-s="${k}" aria-pressed="${s.done}" aria-label="${name} set ${k + 1} done">${TICK}</button></div>`; }).join('')}
-    <div class="row chips">${cardio && next >= 0 ? `<button class="link" id="go${n}" data-act="work" data-n="${n}" data-s="${next}">${icon('play')}Start timer</button>` : ''}<button class="link" id="add${n}" data-act="addSet" data-n="${n}">${icon('plus')}Add set</button>${i.sets.length > 1 && !i.sets.at(-1).done ? `<button class="link" id="cut${n}" data-act="cutSet" data-n="${n}">${icon('minus')}Remove set</button>` : ''}<button class="link" id="br${n}" data-act="breakTime" data-n="${n}">${icon('clock')}${i.rest ? `Break ${C.clock(i.rest * 1000)}` : 'No break'}</button>${all ? '' : `<button class="link" id="sw${n}" data-act="swapEx" data-n="${n}">${icon('swap')}Swap or remove</button>`}${i.note || noting.has(n) || !inSaved(i) ? '' : `<button class="link" id="nt${n}" data-act="noteEx" data-n="${n}">${icon('note')}Add note</button>`}</div>
+    <div class="row chips">${cardio && next >= 0 ? `<button class="link" id="go${n}" data-act="work" data-n="${n}" data-s="${next}">${icon('play')}Start timer</button>` : ''}<button class="link" id="add${n}" data-act="addSet" data-n="${n}">${icon('plus')}Add set</button>${i.sets.length > 1 && !i.sets.at(-1).done ? `<button class="link" id="cut${n}" data-act="cutSet" data-n="${n}">${icon('minus')}Remove set</button>` : ''}${platesBtn(i, n, all ? null : nextWeight(i))}<button class="link" id="br${n}" data-act="breakTime" data-n="${n}">${icon('clock')}${restOf(n) ? `Break ${C.clock(restOf(n) * 1000)}` : 'No break'}</button>${all || paired(state.active.items, n) || state.active.items.filter(unfinished).length < 2 ? '' : `<button class="link" id="jn${n}" data-act="joinLive" data-n="${n}">${icon('link')}Superset</button>`}${all ? '' : `<button class="link" id="sw${n}" data-act="swapEx" data-n="${n}">${icon('swap')}Swap or remove</button>`}${i.note || noting.has(n) || !inSaved(i) ? '' : `<button class="link" id="nt${n}" data-act="noteEx" data-n="${n}">${icon('note')}Add note</button>`}</div>
     ${i.note || noting.has(n) ? noteBox('item:' + n, 'Note, kept for next time', i.note, cardio ? 'Speed, incline settings…' : 'Seat height, grip, cues…') : ''}</section>`;
 }
 
@@ -196,12 +218,12 @@ function renderDock(route) {
       const work = a.cd.kind === 'work', i = a.items[a.cd.ei], step = work && i.mode === 'cardio' ? 60 : 15, by = step === 60 ? '1m' : 15;
       dock.innerHTML = `<div class="break on ${a.cd.kind}" role="group" aria-label="${work ? 'Set timer' : 'Break timer'}"><i class="drain" data-drain></i>${work ? `<div class="grow"><b class="big" data-cd></b><span class="small">${esc(i.name)}</span></div>` : `<button class="grow pickbreak" id="pickbreak" data-act="breakTime" data-n="${a.cd.ei}"><b class="big" data-cd></b><span class="small">Change break</span></button>`}<button class="btn alt" id="less" data-act="cd" data-by="-${step}" aria-label="${step} seconds less">−${by}</button><button class="btn alt" id="more" data-act="cd" data-by="${step}" aria-label="${step} seconds more">+${by}</button><button class="btn" data-act="skip">${work ? 'Stop' : 'Skip'}</button></div>`;
     } else {
-      const n = current(a), next = a.items[n];
-      dock.innerHTML = `<div class="break">${next ? `<div class="grow"><b>${next.rest ? `Break ${C.clock(next.rest * 1000)}` : 'No break'}</b><span class="soft small">Next: ${esc(next.name)}</span></div><button class="btn alt" id="change" data-act="breakTime" data-n="${n}">Change</button>${next.rest ? `<button class="btn" data-act="break" data-n="${n}">Start</button>` : ''}` : '<b class="grow">All sets done</b><button class="btn" data-act="finish">Finish workout</button>'}</div>`;
+      const n = current(a), next = a.items[n], rest = next && restOf(n);
+      dock.innerHTML = `<div class="break">${next && inRound(a) ? `<div class="grow"><b>Now: ${esc(next.name)}</b><span class="soft small">Straight on, no break yet</span></div><button class="btn" data-act="showNext">Show</button>` : next ? `<div class="grow"><b>${rest ? `Break ${C.clock(rest * 1000)}` : 'No break'}</b><span class="soft small">Next: ${esc(next.name)}</span></div><button class="btn alt" id="change" data-act="breakTime" data-n="${n}">Change</button>${rest ? `<button class="btn" data-act="break" data-n="${n}">Start</button>` : ''}` : '<b class="grow">All sets done</b><button class="btn" data-act="finish">Finish workout</button>'}</div>`;
     }
     return;
   }
-  const here = { workout: 'workouts', edit: 'workouts', plans: 'workouts', plan: 'workouts', editplan: 'workouts', run: 'workouts', shared: 'workouts', done: 'today', fix: 'progress' }[route] || route;
+  const here = { workout: 'workouts', edit: 'workouts', plans: 'workouts', plan: 'workouts', editplan: 'workouts', run: 'workouts', shared: 'workouts', sharedplan: 'workouts', done: 'today', fix: 'progress', month: 'progress' }[route] || route;
   dock.innerHTML = (a && !(a.type === 'run' && route === 'run') ? `<a class="resume" href="${a.type === 'run' ? '#/run' : '#/active'}"><span>Back to ${a.type === 'run' ? 'your run' : esc(a.name)}</span><b data-total></b></a>` : '')
     + `<nav aria-label="Main">${NAV.map(([k, t, d]) => `<a href="#/${k}" ${k === here ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</a>`).join('')}</nav>`;
 }
@@ -212,14 +234,14 @@ let route = '', prevHash = null, drawnOn = '';
 const typed = () => [...app.querySelectorAll('form[data-form]:not([data-sent]) [name]')].filter((e) => (e.matches('select') ? !e.selectedOptions[0].defaultSelected : e.value !== e.defaultValue)).map((e) => [`[data-form=${e.form.dataset.form}] [name=${e.name}]`, e.value]);
 function render() {
   const on = document.activeElement, focus = on?.id, caret = on?.matches?.('textarea, input:not([type])') ? [on.selectionStart, on.selectionEnd] : null, hash = location.hash;
-  const code = codeFrom(hash), [, r, arg] = hash.split('/');
-  route = code || hash.startsWith('#w=') ? 'shared' : Object.hasOwn(views, r || '') && r !== 'shared' ? r : 'today';
+  const sent = hash.startsWith('#w=') ? 'shared' : hash.startsWith('#p=') ? 'sharedplan' : '', [, r, arg] = hash.split('/');
+  route = sent || (Object.hasOwn(views, r || '') && !/^shared/.test(r) ? r : 'today');
   if (route === 'active' && state.active?.type !== 'workout') route = 'today'; // finished already, and you came Back to it
   const keep = hash === prevHash ? typed() : [];
   drawnOn = today(); arrived(); resetCharts();
   const was = app.dataset.route;
   app.dataset.route = route;
-  app.innerHTML = views[route](route === 'shared' ? code : arg);
+  app.innerHTML = views[route](sent ? (sent === 'shared' ? codeFrom : planFrom)(hash) : arg);
   for (const [where, v] of keep) { const el = $(where, app); if (el) el.value = v; }
   renderDock(route);
   bindCharts(app);
@@ -235,6 +257,7 @@ function render() {
   watchFigures();
   paint();
   paintRun();
+  paintMonth();
   wake();
   gpsSync(route);
 }
@@ -273,7 +296,7 @@ function tickClock() {
   if (a?.cd && !a.pausedAt && C.remaining(a, Date.now()) <= 0) {
     const { kind, ei, si, endsAt, total } = a.cd;
     a.cd = null;
-    if (kind === 'work') { const i = a.items[ei], s = i.sets[si], was = recordNow(i); s.r = Math.round(total / 1000); s.done = true; didSet(i); settle(ei); startBreak(ei, endsAt); cheer(i, was); }
+    if (kind === 'work') { const i = a.items[ei], s = i.sets[si], was = recordNow(i); s.r = Math.round(total / 1000); s.done = true; didSet(i); settle(ei); startBreak(ei, endsAt); cheer(i, was); if (inRound(a)) tell('Time’s up', upNext(a), 'break', '#/active'); }
     else tell('Break over', upNext(a), 'break', '#/active');
     beep(); commit();
     if (route === 'active') render(); else paint();
@@ -287,10 +310,10 @@ setInterval(remind, 20000);
 const allDone = (a) => a.items.every((i) => i.sets.every((s) => s.done));
 /** An exercise closes itself when its last set is done. */
 function settle(n) { if (state.active.items[n].sets.every((s) => s.done)) opened.delete(+n); }
-/** Counts down the break that belongs to exercise `n`, if it has one. */
-function startBreak(n, from = Date.now()) {
-  const a = state.active, ms = a.items[n].rest * 1000;
-  a.cd = ms && !allDone(a) ? { kind: 'break', endsAt: (a.pausedAt ?? from) + ms, total: ms, ei: +n, si: 0 } : null;
+/** Counts down the break that belongs to exercise `n`, if it has one. Partway through a superset there's none, unless you ask for it. */
+function startBreak(n, from = Date.now(), asked = false) {
+  const a = state.active, ms = restOf(n) * 1000;
+  a.cd = ms && !allDone(a) && (asked || !midRound(a.items, +n)) ? { kind: 'break', endsAt: (a.pausedAt ?? from) + ms, total: ms, ei: lastOf(a.items, +n), si: 0 } : null;
 }
 
 // Sound has to be unlocked by a tap, so any tap does it.
@@ -329,7 +352,18 @@ function begin(next, hash) {
 const remove = (key, id, title, text) => confirmBox(title, text, 'Delete', () => { state[key] = state[key].filter((x) => x.id !== id); if (key === 'workouts') { forgetWorkout(id); edits.drop(id); } commit(); if (key === 'workouts') go('#/workouts', true); else render(); });
 
 const act = {
-  ...planActs, ...logActs, ...fixActs, ...lockActs, ...gpsActs,
+  ...planActs, ...logActs, ...fixActs, ...lockActs, ...gpsActs, ...measureActs, ...summaryActs, ...barActs((n) => nextWeight(state.active.items[n])),
+  ...codeActs,
+  ...playerActs({
+    link: (at, ex) => withVideo(at, ex)?.video || '',
+    save(at, ex, url) {
+      const x = withVideo(at, ex), kept = at[0] === 'a' && state.workouts.find((w) => w.id === state.active.wid)?.items.find((i) => i.exId === ex);
+      if (x) x.video = url;
+      if (kept) kept.video = url;
+      if (at[0] === 'd') edits.keep(); else commit();
+      render();
+    },
+  }),
   close,
   begin({ wid }) { if (wid === 'run') act.startRun(); else act.start({ id: wid }); },
   newFromPlan() { act.leaveDraft(); act.new(); },
@@ -338,7 +372,7 @@ const act = {
     const w = state.workouts.find((x) => x.id === id);
     if (!w.items.length) return toast('Add an exercise to this workout first.');
     opened.clear(); noting.clear();
-    begin({ type: 'workout', wid: w.id, color: w.color, name: w.name, effort: w.effort, items: thisWeek(w.id, w.items).map((i) => { const e = findEx(i.exId); return { ...live(e, { rest: i.rest, target: i.reps, ...(i.low && { low: i.low }), targetW: i.weight, video: i.video, ...(i.note && { note: i.note }) }), sets: Array.from({ length: i.sets }, () => ({ w: null, r: null, done: false })) }; }) }, '#/active');
+    begin({ type: 'workout', wid: w.id, color: w.color, name: w.name, effort: w.effort, items: thisWeek(w.id, w.items).map((i) => { const e = findEx(i.exId); return { ...live(e, { rest: i.rest, target: i.reps, ...(i.low && { low: i.low }), targetW: i.weight, video: i.video, ...(i.note && { note: i.note }), ...(i.join && { join: true }) }), sets: Array.from({ length: i.sets }, () => ({ w: null, r: null, done: false })) }; }) }, '#/active');
   },
   tryBuzz() { beep(); toast(navigator.vibrate ? 'Sent a buzz and a beep. Nothing? Check your phone’s vibration and volume.' : 'Sent a beep. This browser can’t make the phone buzz.'); },
   startRun() { const place = state.prefs.place; begin({ type: 'run', wid: 'run', color: 4, name: place ? 'Treadmill run' : 'Run', effort: 'moderate', items: [], ...(place ? { place } : state.prefs.goal && { goal: state.prefs.goal }) }, '#/run'); },
@@ -358,8 +392,15 @@ const act = {
     if (used.length) return toast(`Remove it from “${used[0].name || 'New workout'}” first.`);
     remove('exercises', id, 'Delete this exercise?', 'Past workouts that used it are kept.');
   },
-  move({ n, by }) { const i = +n, [x] = draft.items.splice(i, 1); draft.items.splice(i + +by, 0, x); render(); },
-  dropItem({ n }) { draft.items.splice(+n, 1); render(); },
+  move({ n, by }) { moveItem(draft.items, +n, +by); render(); },
+  dropItem({ n }) { removeItem(draft.items, +n); render(); },
+  joinEdit() {
+    pairBox(draft.items.map((i) => findEx(i.exId)), [], '', (which) => {
+      for (const i of draft.items) i.rest = C.parseNum(i.rest) ?? 90; // may still be typing
+      joinItems(draft.items, which); render(); toast('Superset made');
+    });
+  },
+  splitEdit({ n }) { split(draft.items, +n); render(); },
   cancelEdit() { const { id } = draft; edits.drop(id); go(state.workouts.some((w) => w.id === id) ? '#/workout/' + id : '#/workouts', true); },
   saveEdit() {
     if (!draft.name.trim()) { toast('Give the workout a name.'); return $('[data-draft=name]').focus(); }
@@ -390,7 +431,7 @@ const act = {
   tick({ n, s }) {
     const a = state.active, i = a.items[n], x = i.sets[s], was = recordNow(i);
     x.done = !x.done;
-    if (!x.done && a.cd?.kind === 'break' && a.cd.ei === +n) a.cd = null; // ticked by mistake: no break either
+    if (!x.done && a.cd?.kind === 'break' && lastOf(a.items, +n) === a.cd.ei) a.cd = null; // ticked by mistake: no break either
     if (x.done) {
       const h = hint(i, +s); // empty boxes take the numbers shown in grey
       if (i.mode === 'weight') x.w ??= h.w;
@@ -401,8 +442,19 @@ const act = {
     }
     commit(); render();
     const cur = current(a);
-    if (x.done && cur >= 0 && i.sets.every((q) => q.done)) document.getElementById('h' + cur).scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' });
+    if (x.done && cur >= 0 && (!unfinished(i) || (cur !== +n && paired(a.items, +n)))) act.showNext();
   },
+  showNext() { document.getElementById('h' + current(state.active))?.scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' }); },
+  /** Just for today, like the other changes you make during a workout. */
+  joinLive({ n }) {
+    const { items } = state.active;
+    pairBox(items.map((i) => ({ ...i, off: !unfinished(i) })), [+n], '<p>Just for today. Your saved workout stays the same.</p>', (which) => {
+      const a = state.active, to = joinItems(a.items, which);
+      if (a.cd) a.cd.ei = a.cd.kind === 'break' ? lastOf(a.items, to[a.cd.ei]) : to[a.cd.ei];
+      moveCards((k) => to[k]); commit(); render(); toast('Superset made');
+    });
+  },
+  splitLive({ n }) { split(state.active.items, +n); commit(); render(); },
   swapEx({ n }) {
     const { items, wid } = state.active, i = items[n], did = i.sets.some((s) => s.done), not = (x) => !items.some((y) => y.exId === x.exId);
     // What the plan offers in its place, or the exercise this one took the place of.
@@ -446,15 +498,16 @@ const act = {
   },
   addSet({ n }) { const i = state.active.items[n]; if (i.sets.length < 20) i.sets.push({ w: null, r: null, done: false }); commit(); render(); },
   cutSet({ n }) { const a = state.active; a.items[n].sets.pop(); if ((a.cd?.kind === 'work' && a.cd.ei === +n && a.cd.si >= a.items[n].sets.length) || allDone(a)) a.cd = null; settle(n); commit(); render(); },
-  break({ n }) { startBreak(n); commit(); render(); },
-  breakTime({ n }) {
+  break({ n }) { startBreak(n, undefined, true); commit(); render(); },
+  breakTime({ n: on }) {
+    const pair = paired(state.active.items, +on), n = lastOf(state.active.items, +on); // a superset's break belongs to its last exercise
     const { name, rest } = state.active.items[n], kept = inSaved(state.active.items[n]);
-    breakBox('Break after each set', rest, `<p>${esc(name)}</p>`, `${state.active.items.length > 1 ? '<label class="check"><input type="checkbox" name="all">Use for every exercise in this workout</label>' : ''}<p class="soft small">${kept ? 'This is kept for next time. ' : ''}To change one break only, use −15, +15 or Skip while it’s counting down.</p>`, (sec, f) => {
+    breakBox(pair ? 'Break after each round' : 'Break after each set', rest, `<p>${pair ? 'For this superset' : esc(name)}</p>`, `${state.active.items.length > 1 ? '<label class="check"><input type="checkbox" name="all">Use for every exercise in this workout</label>' : ''}<p class="soft small">${kept ? 'This is kept for next time. ' : ''}To change one break only, use −15, +15 or Skip while it’s counting down.</p>`, (sec, f) => {
       const a = state.active, w = state.workouts.find((x) => x.id === a?.wid);
       if (!a?.items[n]) return render();
       C.setBreaks(a, f.all ? [...a.items.keys()] : [+n], sec, Date.now());
       for (const i of w?.items || []) if (f.all || i.exId === a.items[n].exId) i.rest = sec;
-      commit(); render(); toast(`${sec ? `Breaks are now ${C.clock(sec * 1000)}` : 'No breaks'} for ${f.all ? 'this workout' : name}`);
+      commit(); render(); toast(`${sec ? `Breaks are now ${C.clock(sec * 1000)}` : 'No breaks'} for ${f.all ? 'this workout' : pair ? 'this superset' : name}`);
     });
   },
   allBreaks() { breakBox('Every break', C.parseNum(draft.items[0].rest) ?? 90, '<p>Sets the break after each set for every exercise in this workout.</p>', '', (sec) => { for (const i of draft.items) i.rest = sec; render(); }); },
@@ -482,7 +535,7 @@ const act = {
       const ms = C.parseDuration(f.time);
       if (!ms || ms > 8.64e7) return toast('Enter the time like 45:00.');
       const log = { id: S.newId(), t: a.startedAt, wid: a.wid, name: a.name, ms, kcal: C.calories(body(), C.EFFORT[a.effort].met, ms), items: a.items.map((i) => ({ exId: i.exId, name: i.name, mode: i.mode, goal: i.target, sets: i.sets.filter((s) => s.done).map(({ done, ...x }) => x) })).filter((i) => i.sets.length) };
-      lastId = log.id; state.sessions.push(log); state.active = null; commit(); close(); go('#/done', true);
+      lastId = log.id; state.sessions.push(log); state.active = null; commit(); keepData(); close(); go('#/done', true);
     });
   },
   finishRun() { runForm({ time: C.clock(C.elapsed(state.active, Date.now())) }); },
@@ -490,37 +543,33 @@ const act = {
   // Sharing and backup
   share({ id }) {
     const w = state.workouts.find((x) => x.id === id);
-    return sendLink({ title: w.name, text: `Workout: ${w.name}`, url: location.href.split('#')[0] + '#w=' + encodeWorkout(w, findEx), says: 'Anyone with this link can see the workout and save a copy. Your notes and history aren’t included.' });
+    return sendCode({ kind: 'w', title: w.name, packed: encodeWorkout(w, findEx), says: 'Your weights, notes and history aren’t in it.' });
   },
   paste() {
-    open(`<form class="stack"><h2>Add from a link</h2><label>Workout link<input name="link" placeholder="Paste it here" autocomplete="off"></label>${buttons('Open')}</form>`, (f) => {
-      const code = codeFrom(f.link);
-      if (!code || !decodeWorkout(code)) return toast('That isn’t a complete workout link.');
-      close(); go('#w=' + code);
+    open(`<form class="stack"><h2>Add with a code</h2><p>Paste the code a friend sent you. The whole message is fine, and so is a link.</p><label>Code<textarea name="code" class="code" rows="4" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>${buttons('Open')}</form>`, async (f) => {
+      const sent = await fromCode(f.code), code = sent ? sent.kind === 'w' && sent.packed : codeFrom(f.code), plan = sent ? sent.kind === 'p' && sent.packed : planFrom(f.code), made = /#\/plan\/(tpl-[\w-]+)/.exec(f.code)?.[1];
+      const to = code && decodeWorkout(code) ? '#w=' + code : plan && decodePlan(plan) ? '#p=' + plan : PLANS.some((p) => p.id === made) ? '#/plan/' + made : '';
+      if (!to) return toast(f.code.trim() ? 'That code isn’t complete. Copy all of it and try again.' : 'Paste a code first.');
+      close(); go(to);
     });
   },
   saveShared() {
-    const { workout, exercises } = shared, map = {};
-    for (const e of exercises) {
-      const same = state.exercises.find((x) => x.name === e.name && x.anim === e.anim && x.mode === e.mode);
-      if (!same) state.exercises.push(e);
-      map[e.id] = (same || e).id;
-    }
+    const { workout, exercises } = shared, map = mergeExercises(exercises);
     state.workouts.unshift({ ...workout, items: workout.items.map((i) => ({ ...i, exId: map[i.exId] || i.exId })) });
     commit(); go('#/workout/' + workout.id, true); toast('Saved to your workouts');
   },
   async export() {
     const file = new File([JSON.stringify({ ...state, active: null })], `gym-log-${today()}.json`, { type: 'application/json' });
-    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) { try { return await navigator.share({ files: [file] }); } catch (e) { if (e.name === 'AbortError') return; } }
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: file.name });
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    const done = (text) => { state.backup = { at: Date.now(), later: null }; commit(); render(); toast(text); };
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); return done('Backup saved'); } catch (e) { if (e.name === 'AbortError') return; } }
+    saveFile(file); done(`Backup saved to your downloads as ${file.name}`);
   },
   import() {
     open(`<form class="stack"><h2>Restore backup</h2><p>This replaces everything in the app with what’s in the file.</p><label>Backup file<input type="file" name="file" accept=".json,application/json" required></label>${buttons('Replace my data', 'danger')}</form>`, async (f) => {
       let d;
       try { d = JSON.parse(await f.file.text()); } catch { /* handled below */ }
       if (!d || !Array.isArray(d.workouts) || !Array.isArray(d.sessions)) return toast('That isn’t a gym log backup.');
-      setState(S.sanitizeState(d)); edits.clear(); fixes.clear(); resetPlanDraft(); commit(); close(); go('#/today'); toast('Backup restored');
+      setState(S.sanitizeState(d)); state.backup = { at: Date.now(), later: null }; edits.clear(); fixes.clear(); resetPlanDraft(); commit(); close(); go('#/today'); toast('Backup restored');
     });
   },
   unit({ k, v }) {
@@ -547,6 +596,14 @@ function breakBox(title, sec, top, more, done) {
   const form = $('form', dlg);
   form.oninput = () => { for (const b of form.querySelectorAll('[data-sec]')) b.setAttribute('aria-pressed', +b.dataset.sec === C.breakSec(form.min.value, form.sec.value)); };
   act.breakPick({ sec });
+}
+/** Choose which exercises go in a superset. `off` ones can't. done([numbers]) */
+function pairBox(list, on, top, done) {
+  open(`<form class="stack"><h2>Make a superset</h2><p>Do a set of each, one after the other, then take one break.</p>${top}<div>${list.map((e, n) => `<label class="check pair"><input type="checkbox" value="${n}" ${on.includes(n) ? 'checked' : ''} ${e.off ? 'disabled' : ''}>${still(e.anim)}<span>${esc(e.name)}${e.off ? '<br><span class="soft small">Already done</span>' : ''}</span></label>`).join('')}</div>${buttons('Make superset')}</form>`, () => {
+    const which = [...dlg.querySelectorAll('input:checked')].map((x) => +x.value);
+    if (which.length < 2) return toast('Choose at least two exercises.');
+    close(); done(which);
+  });
 }
 /** Keeps cards you opened by hand with their exercise when others move. to(n) is the new number, or null if it's gone. */
 function moveCards(to) {
@@ -614,13 +671,13 @@ const forms = {
     if (k !== null && (old === null || C.fmtWeight(old, wu()) !== C.fmtWeight(k, wu()))) state.weights.push({ id: S.newId(), t: Date.now(), kg: k });
     commit(); render(); toast('Saved');
   },
-  weigh,
+  weigh, measure,
 };
 
 // ---------- Events ----------
 /** You've left this screen, but the next one isn't drawn yet. */
 const leaving = () => moving() || location.hash !== prevHash;
-document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && !leaving()) act[b.dataset.act](b.dataset); });
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b?.dataset.act === 'watch') { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); } if (b && !leaving()) act[b.dataset.act](b.dataset, b); });
 document.addEventListener('submit', (e) => {
   e.preventDefault();
   const form = e.target, f = Object.fromEntries(new FormData(form));
@@ -645,6 +702,7 @@ document.addEventListener('input', (e) => {
     else if (k === 'w') x.w = num === null ? null : Math.min(2000, C.fromWeight(num, wu()));
     else x.r = num === null ? null : Math.min(14400, Math.round(k === 'min' ? num * 60 : num));
     commit();
+    if (k === 'w') { const i = state.active.items[n], w = nextWeight(i), p = document.getElementById('pl' + n); $('#warm' + n).innerHTML = warmCard(i, n, w); if (p && unfinished(i)) p.innerHTML = platesText(i, w); }
   }
 });
 addEventListener('hashchange', () => { if (dlg.open) close(); render(); });
@@ -654,7 +712,8 @@ calm.addEventListener('change', render);
 render();
 if (store.blocked) toast('This browser is blocking storage, so nothing you log will be saved.');
 if (damaged) toast('Your saved data couldn’t be read, so the app started fresh. The old data was kept aside.');
-navigator.storage?.persist?.();
+keepData();
+addEventListener('appinstalled', keepData);
 const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
 if ('serviceWorker' in navigator && (!isLocal || new URLSearchParams(location.search).has('sw'))) navigator.serviceWorker.register('sw.js').catch(() => {});
 mirror();

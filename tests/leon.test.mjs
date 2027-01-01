@@ -16,8 +16,8 @@ test('both versions have five days, and a video for everything but walking', () 
   }
   assert.equal(new Set(EXERCISES.map((e) => e.id)).size, EXERCISES.length);
 });
-test('the plans made from a guide are link only, and the others are listed', () => {
-  assert.deepEqual(PLANS.filter((p) => p.linkOnly).map((p) => p.id), ['tpl-toning', 'tpl-leon', 'tpl-leon-home']);
+test('the personal plans and the ones made from a guide are link only, and the others are listed', () => {
+  assert.deepEqual(PLANS.filter((p) => p.linkOnly).map((p) => p.id), ['tpl-toning', 'tpl-leon', 'tpl-leon-home', 'tpl-pplul']);
   assert.ok(PLANS.some((p) => !p.linkOnly));
 });
 test('the weeks follow on from each other', () => {
