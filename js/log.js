@@ -10,7 +10,8 @@ import { fixes, unsavedFixes } from './fix.js';
 import { keyOf } from './schedule.js';
 import { newId } from './store.js';
 import { runExtras } from './gps.js';
-import { packRoute, splits } from './track.js';
+import { climbText } from './pace.js';
+import { climbs, packRoute, profile, splits } from './track.js';
 import { cardioTrend, endurance, strength } from './trends.js';
 import { $, bests, bestText, body, buttons, calm, close, commit, confirmBox, dateMs, dateText, dlg, du, esc, findEx, go, hooks, icon, isTimed, kg, km, newBests, noteBox, open, paceText, recordText, said, setText, state, still, toast, today, wonLine, wu } from './core.js';
 
@@ -28,7 +29,7 @@ export function logList(list, act, row, n = shown) {
   }).join('') + (month ? '</ul>' : '') + (n === shown && list.length > n ? '<button class="btn alt wide older" id="older" data-act="older">Show older</button>' : '');
 }
 export const placeText = (r) => (r.place ? `Treadmill${r.incline ? `, ${r.incline}% incline` : ''}` : '');
-export const runList = (n, list = state.runs) => logList(list, 'openRun', (r) => ({ title: km(r.m), sub: [C.clock(r.ms), paceText(C.pace(r.m, r.ms, du())), placeText(r)].filter(Boolean).join(', '), note: r.note }), n);
+export const runList = (n, list = state.runs) => logList(list, 'openRun', (r) => ({ title: km(r.m), sub: [C.clock(r.ms), paceText(C.pace(r.m, r.ms, du())), placeText(r), climbText(r)].filter(Boolean).join(', '), note: r.note }), n);
 /** Big numbers with a caption: [[value, unit, caption], …] */
 export const facts = (l) => `<div class="facts n${l.length}">${l.map(([v, unit, label]) => `<div><b>${v}${unit ? `<small> ${unit}</small>` : ''}</b>${label}</div>`).join('')}</div>`;
 export const signed = (n, text) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${text}`;
@@ -148,7 +149,7 @@ export const bin = (act, id) => `<button type="button" class="link danger" data-
 
 /** Finish a timed run (pass its time), change a saved one (pass the run), or add one by hand. */
 export function runForm({ time, run } = {}) {
-  const at = run ? run.place : time ? state.active.place : state.prefs.place, track = time && !at && state.active.track?.m >= 10 ? { m: state.active.track.m, pts: [...state.active.track.pts] } : null, was = run?.m ?? track?.m;
+  const at = run ? run.place : time ? state.active.place : state.prefs.place, track = time && !at && state.active.track?.m >= 10 ? { m: state.active.track.m, sure: state.active.track.sure, pts: [...state.active.track.pts] } : null, was = run?.m ?? track?.m;
   open(`<form class="stack"><h2>${time ? 'Finish run' : run ? 'Edit run' : 'Add a run'}</h2>${run ? runExtras(run) : ''}
     <label>Where<select name="place"><option value="">Outside</option><option value="treadmill" ${at ? 'selected' : ''}>Treadmill</option></select></label>
     <div class="grid2"><label>Distance (${du()})<input name="dist" inputmode="decimal" autocomplete="off" value="${was ? C.fmtDist(was, du()) : ''}"></label><label>Time<input name="time" autocomplete="off" value="${time || (run ? C.clock(run.ms) : '')}" placeholder="25:30"></label></div>${track ? '<p class="soft small">Measured by GPS. Change it if it looks wrong.</p>' : ''}
@@ -163,7 +164,8 @@ export function runForm({ time, run } = {}) {
     const t = time ? state.active.startedAt : run && (!f.date || f.date === keyOf(new Date(run.t))) ? run.t : dateMs(f.date);
     const kept = same && f.time === (time || (run && C.clock(run.ms))); // times for each km only fit the run they were measured on
     const route = f.place ? '' : track ? packRoute(track.pts) : run?.route, each = f.place || !kept ? null : track ? splits(track.pts) : run?.splits;
-    const r = { id: run?.id || newId(), t, ms: run && f.time === C.clock(run.ms) ? run.ms : ms, m, kcal: C.calories(body(), C.runMet(m, ms, up), ms), ...(f.place && { place: f.place, ...(up && { incline: up }) }), ...(route && { route }), ...(each?.km.length && { splits: each }), ...(f.note.trim() && { note: f.note.trim() }) };
+    const prof = f.place || !kept ? null : track ? profile(track.pts) : run?.prof, hills = f.place ? null : track ? climbs(track) : run && 'up' in run ? { up: run.up, down: run.down } : null, steep = f.place ? up : hills ? (100 * hills.up) / m : 0;
+    const r = { id: run?.id || newId(), t, ms: run && f.time === C.clock(run.ms) ? run.ms : ms, m, kcal: C.calories(body(), C.runMet(m, ms, steep), ms), ...(f.place && { place: f.place, ...(up && { incline: up }) }), ...(route && { route }), ...(each?.km.length && { splits: each }), ...(prof && { prof }), ...hills, ...(f.note.trim() && { note: f.note.trim() }) };
     state.runs = [...state.runs.filter((x) => x.id !== r.id), r];
     if (time) state.active = null;
     commit(); close(); hooks.render(); toast('Run saved');

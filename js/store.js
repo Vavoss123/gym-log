@@ -24,14 +24,20 @@ const spot = (p) => (p && num(p.lat, -90, 90) !== null && num(p.lon, -180, 180) 
 /** A run being measured. It carries on from where it was last counted. */
 function cleanTrack(t) {
   if (!t || typeof t !== 'object') return {};
-  const at = spot(t.at), pts = (Array.isArray(t.pts) ? t.pts : []).slice(0, 50000).filter((p) => Array.isArray(p) && p.length === 4 && p.every(Number.isFinite) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180);
-  return { track: { m: num(t.m, 0, 1e6, 0), at, raw: at, est: at && { ...at, v: 100 }, pts } };
+  const at = spot(t.at), pts = (Array.isArray(t.pts) ? t.pts : []).slice(0, 50000).filter((p) => Array.isArray(p) && p.slice(0, 4).filter(Number.isFinite).length === 4 && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180).map((p) => [...p.slice(0, 4), num(p[4], -500, 9000)]);
+  return { track: { m: num(t.m, 0, 1e6, 0), at, raw: at, est: at && { ...at, v: 100 }, alt: null, ...(num(t.sure, 2, 30) && { sure: num(t.sure, 2, 30) }), ...(num(t.seen, 0, T) && { seen: t.seen }), pts } };
 }
 const goal = (v) => (num(v, 0, 1e6) >= 100 ? { goal: num(v, 100, 1e6) } : {});
 const secs = (v) => (Array.isArray(v) ? v : []).slice(0, 1000).filter((n) => num(n, 0, 86400) > 0).map(Math.round);
+/** Pace and height along a run, in equal parts. */
+function cleanProf(p) {
+  const d = num(p?.d, 50, 50000), s = secs(p?.s).slice(0, 60);
+  if (!d || s.length < 2 || s.length !== p.s.length) return {};
+  return { prof: { d, s, ...(Array.isArray(p.h) && p.h.length === s.length + 1 && p.h.every(Number.isFinite) && { h: p.h.map((n) => num(n, -9000, 9000)) }) } };
+}
 function gpsDetails(r) {
   const s = r.splits && typeof r.splits === 'object' ? { km: secs(r.splits.km), mi: secs(r.splits.mi) } : null;
-  return { ...(isRoute(r.route) && { route: r.route }), ...(s?.km.length && { splits: s }) };
+  return { ...(isRoute(r.route) && { route: r.route }), ...(s?.km.length && { splits: s }), ...cleanProf(r.prof), ...(num(r.up, 0, 2e4) !== null && { up: int(r.up, 0, 2e4), down: int(r.down, 0, 2e4, 0) }) };
 }
 const memo = (v) => { const note = str(v, 1000).trim(); return note ? { note } : {}; };
 /** One logged set: weight and reps, or seconds with distance and incline for cardio. */
