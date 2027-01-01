@@ -47,7 +47,7 @@ const FIELD = ['#d6362c', '#1f57d0', '#f2b705', '#187a40', '#2b2d31'], DOT = ['#
 /** The moving figure, held still, as an image in the poster's colours. */
 async function person(anim, c) {
   const white = c === 4, fig = white ? '#fff' : '#000', hot = white ? '#e5584c' : c === 2 ? '#d6362c' : '#fff', field = FIELD[c], mix = (n) => `color-mix(in srgb, ${fig} ${n}%, ${field})`;
-  const css = `path,circle{fill:${fig};stroke:${field};stroke-width:1.3}.hot{fill:${hot}}.far{fill:${mix(42)}}.prop{fill:none;stroke:${mix(35)};stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.belt{fill:none;stroke:${fig};stroke-width:2.6}.groove{fill:none;stroke-width:1.4}`;
+  const css = `path,circle{fill:${fig};stroke:${field};stroke-width:1.3}.hot{fill:${hot}}.far{fill:${mix(42)}}.pad{fill:${mix(22)}}.prop{fill:none;stroke:${mix(35)};stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}.belt{fill:none;stroke:${fig};stroke-width:2.6}.groove{fill:none;stroke-width:1.4}`;
   const img = new Image();
   img.src = 'data:image/svg+xml,' + encodeURIComponent(figure(anim, { still: true, at: 0.7 }).replace(/^<svg([^>]*)>/, `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1120"$1><style>${css}</style>`));
   await img.decode();

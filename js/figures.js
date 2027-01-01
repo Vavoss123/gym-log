@@ -8,6 +8,7 @@ const both = (o, a, b) => ({ a: { ...o, ...a }, b: { ...o, ...b } });
 // depend on k. loop = k runs steadily round from 0 to 1, for pedalling, instead of there and back. laps = how many times
 // draw repeats in one loop. tilt = degrees uphill. pose = a function of k, for moves with more than two positions.
 // ground = slides the body up or down so the lower foot is on the floor. mat = lying down, seen from above.
+// space = a press on a bench, worked out in 3D by benchPress, because side-on the elbows point at you and can't be seen to bend.
 const mix = (a, b, k) => a + (b - a) * k;
 const ease = (t) => t * t * (3 - 2 * t);
 /** Goes through any number of positions: keys([0, pose], [0.5, pose], [1, pose])(k). Works for points as well as poses. */
@@ -36,7 +37,7 @@ const A = {
   'squat-free': { work: 'thigh glute', says: 'Quads and glutes', pin: ['ankle', 55, 88], ...both({}, { ...stand, upper: 80, fore: 75 }, { torso: -58, thigh: 5, shin: 112, upper: 5, fore: 0 }) },
   hinge: { work: 'thigh glute belly', says: 'Hamstrings, glutes and back', pin: ['ankle', 50, 88], bar: 'hand', ...both({}, { ...stand, upper: 88, fore: 85 }, { torso: -35, thigh: 52, shin: 100, upper: 98, fore: 98 }) },
   row: { work: 'chest upper', says: 'Back and biceps', pin: ['ankle', 50, 88], bar: 'hand', ...both({ torso: -35, thigh: 55, shin: 100 }, { upper: 92, fore: 92 }, { upper: 165, fore: 75 }) },
-  bench: { work: 'chest upper', says: 'Chest and triceps', pin: ['hip', 68, 58], bar: 'hand', prop: 'bench', ...both({ torso: 180, thigh: 42, shin: 92 }, { upper: -90, fore: -90 }, { upper: 8, fore: -90 }) },
+  bench: { work: 'chest upper', says: 'Chest and triceps', space: { turn: 65, above: 16 } },
   press: { work: 'upper', says: 'Shoulders and triceps', pin: ['ankle', 58, 88], bar: 'hand', ...both(stand, { upper: 60, fore: -82 }, { upper: -84, fore: -90 }) },
   curl: { work: 'upper', says: 'Biceps', pin: ['ankle', 55, 88], bar: 'hand', small: 1, ...both(stand, { upper: 92, fore: 72 }, { upper: 86, fore: -58 }) },
   pushdown: { work: 'upper', says: 'Triceps', pin: ['ankle', 50, 88], bar: 'hand', small: 1, ...both({ ...stand, torso: -82 }, { upper: 92, fore: -35 }, { upper: 90, fore: 70 }) },
@@ -61,7 +62,7 @@ const A = {
 };
 A.treadmill = { ...A.run, prop: 'treadmill', belt: 0.35 };
 A.treadwalk = { ...A.walk, prop: 'treadmill', belt: 0.8 };
-A['bench-db'] = { ...A.bench, small: 1 };
+A['bench-db'] = { ...A.bench, space: { ...A.bench.space, small: 1 } };
 Object.assign(A, {
   // Machines and cables
   chestpress: { work: 'chest upper', says: 'Chest and triceps', pin: ['hip', 48, 66], prop: 'pressing', draw: (j) => line([66, 1], j.hand), ...both({ torso: -98, thigh: 2, shin: 90 }, { upper: 98, fore: -8 }, { upper: 22, fore: 4 }) },
@@ -117,7 +118,7 @@ Object.assign(A, {
   shouldertap: { work: 'belly', says: 'Core and shoulders', loop: 1, dur: 2.8, pin: ['ankle', 22, 86], plant: (k) => { const u = Math.sin(2 * Math.PI * k), at = (v) => { const s = ease(Math.max(0, v)); return [mix(86, 79, s), mix(89.5, 66, s), 1]; }; return [['hand', ...at(u)], ['hand2', ...at(-u)]]; }, ...both({ torso: -18, thigh: 162, shin: 162, upper: 88, fore: 90, upper2: 88, fore2: 90 }, {}, {}) },
   revcrunch: { work: 'belly', says: 'Lower abs', pin: ['shoulder', 34, 85], ...both({ neck: 180, upper: 11, fore: 3 }, { torso: 180, thigh: -82, shin: 12 }, { torso: 155, thigh: -128, shin: -24 }) },
   // Chest, back and shoulders
-  inclinebench: { work: 'chest upper', says: 'Upper chest and triceps', pin: ['hip', 66, 66], bar: 'hand', prop: 'incline', plant: (k) => [['hand', mix(43, 51, k), mix(22, 41, k), 1]], ...both({ torso: 215, thigh: 6, shin: 96, upper: 0, fore: 0 }, {}, {}) },
+  inclinebench: { work: 'chest upper', says: 'Upper chest and triceps', space: { turn: -48, above: 14, back: 38 } },
   chestrow: { work: 'chest upper', says: 'Back and biceps', pin: ['hip', 42, 57], bar: 'hand', small: 1, prop: 'inclinerow', ...both({ torso: -35, thigh: 122, shin: 122, foot: 30 }, { upper: 90, fore: 90 }, { upper: 172, fore: 80 }) },
   facepull: { work: 'upper chest', says: 'Rear shoulders and upper back', pin: ['ankle', 48, 88], prop: 'towerright', draw: (j) => line([102, 12], j.hand), pose: keys([0, { upper: 6, fore: -8 }], [0.5, { upper: 50, fore: -78 }], [1, { upper: 158, fore: -42 }]), ...both({ ...stand, torso: -92 }, {}, {}) },
   cablefly: { work: 'chest upper', says: 'Upper chest', front: 1, pin: ['hip', 60, 50], prop: 'towers', plant: (k) => [['hand', mix(91, 63, k), mix(33, 21, k), -1], ['hand2', mix(29, 57, k), mix(33, 21, k), 1]], draw: (j) => line([108, 88], j.hand) + line([12, 88], j.hand2), ...both(pair({ torso: -90, thigh: 84, shin: 90, upper: 0, fore: 0 }), {}, {}) },
@@ -171,7 +172,7 @@ Object.assign(A, {
   hacksquat: { work: 'thigh glute', says: 'Quads and glutes', pin: (k) => ['hip', mix(53, 60.5, k), mix(55, 71, k)], prop: 'hack', plant: [['ankle', 74, 83, -1]], draw: (j) => line(behind(j, -3, 9.5), behind(j, 38, 9.5)), ...both({ torso: -115, thigh: 0, shin: 0, upper: 66, fore: -62 }, {}, {}) },
   hyperext: { work: 'belly glute', says: 'Lower back and glutes', pin: ['hip', 54, 52], prop: 'roman', bar: 'hand', small: 1, ...both({ thigh: 128, shin: 130 }, { torso: 48, upper: 194, fore: 68 }, { torso: -48, upper: 98, fore: -28 }) },
 });
-A['inclinebench-db'] = { ...A.inclinebench, small: 1 };
+A['inclinebench-db'] = { ...A.inclinebench, space: { ...A.inclinebench.space, small: 1 } };
 A['revlunge-db'] = { ...A.revlunge, bar: 'hand', small: 1, ...both({ upper: 90, fore: 88, upper2: 90, fore2: 88 }, { torso: -89, ...legs }, { torso: -86, thigh: 8, shin: 92, thigh2: 98, shin2: 170 }) };
 A['sidelunge-db'] = { ...A.sidelunge, bar: 'hand', ...both({ ...facing }, { torso: -90, upper: 74, fore: 84, upper2: 106, fore2: 96 }, { torso: -80, upper: 84, fore: 88, upper2: 104, fore2: 96 }) };
 A.adductor = { ...A.abductor, work: 'thigh', says: 'Inner thighs', draw: (j) => line(add(j.knee, -6, -6), add(j.knee, -6, 6)) + line(add(j.knee2, 6, -6), add(j.knee2, 6, 6)), a: A.abductor.b, b: A.abductor.a };
@@ -187,9 +188,34 @@ export const ANIM_NAMES = { squat: 'Barbell squat', 'squat-free': 'Squat', hinge
 
 const go = ([x, y], deg, len) => [x + Math.cos((deg * Math.PI) / 180) * len, y + Math.sin((deg * Math.PI) / 180) * len];
 
+const minus = (a, b) => a.map((v, i) => v - b[i]), plus = (a, b, s = 1) => a.map((v, i) => v + b[i] * s), dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0), unit = (a) => a.map((v) => v / Math.hypot(...a));
+/** Where everything is in a bench press, in 3D: x runs from head to feet, y is up and z goes out to the nearer arm. back = degrees the backrest is raised. small = dumbbells. */
+export function benchPress(k, { back = 0, small }) {
+  const rise = Math.sin((back * Math.PI) / 180), flat = Math.cos((back * Math.PI) / 180);
+  const seat = back ? 26 : 33.5, knee = back ? [18.5, 23.5] : [14, 22], foot = back ? 17 : 13; // sitting back, or lying flat
+  const on = (along, out, z = 0) => [-along * flat + out * rise, seat + along * rise + out * flat, z]; // a spot on the body: up from the hips, out from the back
+  const p = { hip: on(0, 0), mid: on(15.6, 0), shoulder: on(28, 0.5), head: on(43.5, 1.5) }, low = on(25, 9.6), grip = small ? mix(9, 17, k) : 15, high = Math.sqrt((L.upper + L.fore - 0.1) ** 2 - ((small ? 9 : 15) - 8.5) ** 2); // arms straight
+  for (const [s, side] of [['', 1], ['2', -1]]) {
+    const sh = (p['sh' + s] = on(30, 0, 8.5 * side)), hand = (p['hand' + s] = [mix(sh[0], low[0], k), mix(sh[1] + high, low[1], k), grip * side]);
+    // The elbow is where the two arm bones meet, out to the side and a little below.
+    const reach = minus(hand, sh), r = Math.hypot(...reach), u = unit(reach), a = (L.upper ** 2 - L.fore ** 2 + r * r) / (2 * r), to = [0.3, -0.55, side];
+    p['elbow' + s] = plus(plus(sh, u, a), unit(plus(to, u, -dot(to, u))), Math.sqrt(Math.max(0, L.upper ** 2 - a * a)));
+    Object.assign(p, { ['hp' + s]: on(0, 0, 4 * side), ['knee' + s]: [...knee, 10 * side], ['ankle' + s]: [foot, 4, 11 * side], ['toe' + s]: [foot + 6, 2, 12 * side] });
+    // A dumbbell in each hand, or one long bar.
+    (small ? [5, -5] : [30]).forEach((z, i) => { const at = small ? hand[2] + z : z * side, n = s + (small ? 'ab'[i] : ''); p['disc' + n] = [hand[0], hand[1], at]; if (!small) p['tip' + n] = [hand[0], hand[1], at + 4 * side]; });
+  }
+  return p;
+}
+/** Turns a 3D spot into a place in the picture, seen from `turn` degrees round and `above` degrees up. */
+function seen({ turn, above }) {
+  const [c, s, C, S] = [Math.cos(turn * Math.PI / 180), Math.sin(turn * Math.PI / 180), Math.cos(above * Math.PI / 180), Math.sin(above * Math.PI / 180)], size = 1.18;
+  return ([x, y, z]) => [60 + ((x + 16) * c + z * s) * size, 82 - (y * C - (z * c - (x + 16) * s) * S) * size];
+}
+
 /** Joint positions at k, from 0 (first pose) to 1 (second pose). */
 export function joints(name, k) {
   const d = A[name] || A.squat, p = d.pose ? d.pose(k) : {};
+  if (d.space) return Object.fromEntries(Object.entries(benchPress(k, d.space)).map(([n, at]) => [n, seen(d.space)(at)]));
   for (const key of Object.keys({ ...d.a, ...d.b })) p[key] = d.a[key] + (d.b[key] - d.a[key]) * k;
   const j = { hip: [0, 0] };
   j.shoulder = go(j.hip, p.torso, L.torso);
@@ -250,6 +276,18 @@ const PROPS = {
   incline: 'M32 52L61 73M58 76H80M62 76V91M38 58V91', inclinerow: 'M48 67L78 46M62 58V91M50 91H74', chair: 'M46 12V58H74V12M44 69H76M60 69V91', stoolseat: 'M30 74.5H52M34 74.5V91M48 74.5V91', flatbench: 'M34 71H98M40 71V91M90 71V91',
   pressback: 'M60 78H40L26 43L20 8M50 78V91M38 91H62', pressup: 'M62 78H40L34 34M50 78V91M38 91H62M20 91V30', pressdown: 'M58 78H37L32 32M47 78V91M36 91H60M88 91V54', dipbars: 'M50 45H84M80 45V91', rowpad: 'M32 77H52M42 77V91M32 91H80M54.5 34V60L62 91', preacher: 'M26 79H46M36 79V91M47 51L68 70M61 64V91M50 91H72', hack: 'M13 0L55 91M64 88.5H90V91', roman: 'M50 75L63 59M57 67L66 91M18 91H74M26 91L23 78',
 };
+/** The picture of a press on a bench, from the furthest thing to the nearest. */
+function onBench({ space }, { frames, move, part, ball, leg, arm }) {
+  const to = seen(space), draw = (...pts) => line(...pts.map(to)), back = space.back || 0, c = Math.cos((back * Math.PI) / 180), s = Math.sin((back * Math.PI) / 180);
+  const high = back ? 17.5 : 25, slab = (a, b) => `<path class="pad" d="${draw([...a, -6], [...b, -6], [...b, 6], [...a, 6])}Z"/>`, post = (x, y) => draw([x, y, 0], [x, 0, 0]) + draw([x, 0, -9], [x, 0, 9]);
+  const rod = (a, b) => `<path class="belt" d="${line(frames[0][a], frames[0][b])}">${move('d', frames.map((j) => line(j[a], j[b])))}</path>`;
+  // Weights face along the bar, so from here they look narrow.
+  const disc = (n, r) => { const w = f(Math.max(1.8, r * Math.cos((space.turn * Math.PI) / 180))), v = frames.map((j) => { const [x, y] = j['disc' + n]; return `M${f(x)} ${f(y - r)}A${w} ${r} 0 1 0 ${f(x)} ${f(y + r)}A${w} ${r} 0 1 0 ${f(x)} ${f(y - r)}Z`; }); return `<path d="${v[0]}">${move('d', v)}</path>`; };
+  const trunk = part('neck', 'shoulder', 'head', 3.4, 3.2) + part('belly', 'mid', 'hip', 5.9, 5.8, !back) + part('chest', 'sh', 'sh2', 5, 5) + part('chest', 'shoulder', 'mid', 7.2, 5.9) + ball('head', 6.2, '');
+  const kit = space.small ? ['2', ''].map((n) => disc(n + 'b', 5) + rod(`disc${n}a`, `disc${n}b`) + disc(n + 'a', 5)).join('') : rod('tip2', 'tip') + disc('2', 9) + disc('', 9);
+  const frame = `<path class="prop" d="M10 91.5H110${post(-38 * c, high - 1 + 38 * s)}${post(-2, high - 1)}"/>`, legs = leg('2', 1) + leg('', !back);
+  return back ? frame + slab([-5 - 46 * c, high + 46 * s], [-5, high]) + slab([-5, high], [11, high]) + trunk + legs + arm('2') + arm('') + kit : frame + legs + slab([-50, high], [10, high]) + arm('2') + trunk + arm('') + kit;
+}
 export function figure(name, { still = false, at = 0.5 } = {}) {
   const d = A[name] || A.squat, dur = d.dur || 2.4, hot = d.work.split(' ');
   // Ease in and out within each half, then mirror back.
@@ -265,6 +303,7 @@ export function figure(name, { still = false, at = 0.5 } = {}) {
   const arm = (s, far) => (frames[0]['elbow' + s] ? part('fore', 'elbow' + s, 'hand' + s, 3.3, 2.3, far) + (frames[0]['grip' + s] ? part('fore', 'hand' + s, 'grip' + s, 2.5, 2.3, far) : '') + part('upper', 'sh' + s, 'elbow' + s, 4.6, 3.3, far) : '');
   const plate = (key, r) => ball(key, r, 'kit') + ball(key, r * 0.68, 'groove') + ball(key, r * 0.2, 'groove');
   const torso = (d.front ? part('chest', 'sh', 'sh2', 4.4, 4.4) : '') + part('belly', 'mid', 'hip', 5.9, 5.8) + part('chest', 'shoulder', 'mid', d.front ? 7.6 : 7.2, 5.9);
+  if (d.space) return `<svg class="figure" viewBox="6 -16 108 112" aria-hidden="true">${onBench(d, { frames, move, part, ball, leg, arm })}</svg>`;
   const laps = d.laps || 1, kit = d.draw && (still ? [d.draw(frames[0], laps > 1 ? (at * laps) % 1 : at)] : frames.map((j, i) => d.draw(j, times[i])));
   return `<svg class="figure" viewBox="6 -16 108 112" aria-hidden="true">${d.tilt ? `<path class="prop" d="M10 95H110M94 95V84"/><g transform="rotate(${-d.tilt} 16 93)">` : ''}<path class="prop" d="${d.belt ? 'M14 95H108' : d.mat ? 'M30 -12H90V96H30Z' : 'M10 91.5H110'}${PROPS[d.prop] || ''}"/>${kit ? `<path class="prop" d="${kit[0]}">${move('d', kit, dur / laps)}</path>` : ''}${d.belt ? `<path class="belt" d="M18 91H97" stroke-dasharray="7 5">${still ? '' : `<animate attributeName="stroke-dashoffset" dur="${d.belt}s" repeatCount="indefinite" values="0;12"/>`}</path>` : ''}`
     + (d.front ? '' : arm('2', 1) + leg('2', 1)) + leg('') + (d.front ? leg('2') : '')

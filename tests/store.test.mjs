@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { KEY, load, save, sanitizeState, safeUrl, latestKg } from '../js/store.js';
 import { demo, EXERCISES, LIB, PLANS, starterWorkouts } from '../js/data.js';
-import { ANIMS, ANIM_NAMES, figure, joints } from '../js/figures.js';
+import { ANIMS, ANIM_NAMES, benchPress, figure, joints } from '../js/figures.js';
 const mem = (o = {}) => ({ getItem: (k) => o[k] ?? null, setItem: (k, v) => { o[k] = v; }, o });
 
 test('first run gets starter workouts that use real exercises and animations', () => {
@@ -49,10 +49,22 @@ test('built-in videos are YouTube links, and every exercise in the beginner plan
   for (const d of PLANS.find((p) => p.id === 'tpl-toning').days) for (const i of LIB[d.wid].items) assert.ok(demo(i.exId), i.exId);
   for (const odd of ['constructor', '__proto__', 'mine']) assert.equal(demo(odd), null);
 });
-test('a bench press bar comes down to the chest and no further', () => {
-  // The chest is 7.2 thick at the shoulder and 5.9 in the middle, and the bar itself about 2.
-  for (const a of ['bench', 'bench-db']) for (let k = 0; k <= 1; k += 0.05) { const j = joints(a, k); assert.ok(j.hand[1] < j.mid[1] - 5.9 - 2, `${a} at ${k.toFixed(2)}: bar at ${j.hand[1].toFixed(1)}, chest at ${j.mid[1]}`); }
-  for (const a of ['bench', 'bench-db']) { const j = joints(a, 1); assert.ok(j.hand[1] > j.mid[1] - 5.9 - 7, 'but it does reach the chest'); assert.ok(Math.abs(j.hand[0] - j.elbow[0]) < 2, 'with the forearm upright'); }
+const PRESSES = [['flat bar', {}], ['flat dumbbells', { small: 1 }], ['incline bar', { back: 38 }], ['incline dumbbells', { back: 38, small: 1 }]];
+const gap = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+const bend = (p, s) => { const u = gap(p['sh' + s], p['elbow' + s]), f = gap(p['elbow' + s], p['hand' + s]), r = gap(p['sh' + s], p['hand' + s]); return (Math.acos((u * u + f * f - r * r) / (2 * u * f)) * 180) / Math.PI; };
+// Up the body from the hips (0) to the shoulders (30), and out from the back.
+const onBody = (p, at) => { const t = gap(p.sh, p.hp) / 30, up = p.sh.map((v, i) => (i < 2 ? (v - p.hp[i]) / 30 / t : 0)), d = at.map((v, i) => v - p.hip[i]); return [d[0] * up[0] + d[1] * up[1], d[0] * up[1] - d[1] * up[0]]; };
+test('a bench press bends at the elbows, which go out to the sides', () => {
+  for (const [name, how] of PRESSES) for (const s of ['', '2']) {
+    const top = benchPress(0, how), low = benchPress(1, how);
+    assert.ok(bend(top, s) > 165, `${name}: arms straight at the top, ${bend(top, s)}`); assert.ok(bend(low, s) < 95, `${name}: well bent at the bottom, ${bend(low, s)}`);
+    assert.ok(Math.abs(low['elbow' + s][2]) > Math.abs(top['elbow' + s][2]) + 5, `${name}: elbows out`); assert.ok(low['elbow' + s][1] < low['hand' + s][1] - 10, `${name}: with the weight above them`);
+    let was = 181; for (let k = 0; k <= 1.001; k += 0.05) { const p = benchPress(k, how), b = bend(p, s); assert.ok(b < was + 1, `${name}: never straightens on the way down`); was = b; assert.ok(Math.abs(gap(p['sh' + s], p['elbow' + s]) - 14) < 0.01 && Math.abs(gap(p['elbow' + s], p['hand' + s]) - 13) < 0.01, `${name}: arms keep their length`); }
+  }
+});
+test('a bench press comes down to the chest, not the belly, and no further', () => {
+  // The chest is 7.2 thick at the shoulder, and the bar itself about 2.
+  for (const [name, how] of PRESSES) for (let k = 0; k <= 1.001; k += 0.05) { const p = benchPress(k, how), [up, out] = onBody(p, p.hand); assert.ok(up > 22, `${name} at ${k.toFixed(2)}: ${up.toFixed(1)} up the body`); assert.ok(Math.abs(out) > 9, `${name} at ${k.toFixed(2)}: ${out.toFixed(1)} out`); if (k > 0.99) assert.ok(Math.abs(out) < 11, `${name}: reaches the chest`); }
 });
 
 test('the reps you aimed for and your usual break are kept, tidied', () => {
