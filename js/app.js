@@ -20,6 +20,7 @@ import { planned, tally, worksOf } from './muscles.js';
 import { playerActs, videoLink } from './player.js';
 import { monthView, paintMonth, summaryActs } from './summary.js';
 import { groups, joinItems, lastOf, midRound, moveItem, paired, removeItem, split, tidy } from './superset.js';
+import { watchUpdates } from './update.js';
 import { forgetWorkout, inPlans, mirror, notify, planActs, planDrafting, planInput, planViews, remind, reminderSettings, resetPlanDraft } from './planner.js';
 
 const app = $('#app'), dock = $('#dock');
@@ -224,12 +225,12 @@ function renderDock(route) {
     return;
   }
   const here = { workout: 'workouts', edit: 'workouts', plans: 'workouts', plan: 'workouts', editplan: 'workouts', run: 'workouts', shared: 'workouts', sharedplan: 'workouts', done: 'today', fix: 'progress', month: 'progress' }[route] || route;
-  dock.innerHTML = (a && !(a.type === 'run' && route === 'run') ? `<a class="resume" href="${a.type === 'run' ? '#/run' : '#/active'}"><span>Back to ${a.type === 'run' ? 'your run' : esc(a.name)}</span><b data-total></b></a>` : '')
+  dock.innerHTML = (a && !(a.type === 'run' && route === 'run') ? `<a class="resume" href="${a.type === 'run' ? '#/run' : '#/active'}"><span>Back to ${a.type === 'run' ? 'your run' : esc(a.name)}</span><b data-total></b></a>` : newer && !a ? '<button class="resume" id="newer" data-act="updateApp"><span>New version ready</span><b>Update</b></button>' : '')
     + `<nav aria-label="Main">${NAV.map(([k, t, d]) => `<a href="#/${k}" ${k === here ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${t}</a>`).join('')}</nav>`;
 }
 
 // ---------- Render and clock ----------
-let route = '', prevHash = null, drawnOn = '';
+let route = '', prevHash = null, drawnOn = '', newer = false; // newer: a later version of the app is waiting for a reload
 /** What's typed into a form here but not saved, so redrawing the screen doesn't wipe it. */
 const typed = () => [...app.querySelectorAll('form[data-form]:not([data-sent]) [name]')].filter((e) => (e.matches('select') ? !e.selectedOptions[0].defaultSelected : e.value !== e.defaultValue)).map((e) => [`[data-form=${e.form.dataset.form}] [name=${e.name}]`, e.value]);
 function render() {
@@ -354,6 +355,10 @@ const remove = (key, id, title, text) => confirmBox(title, text, 'Delete', () =>
 const act = {
   ...planActs, ...logActs, ...fixActs, ...lockActs, ...gpsActs, ...measureActs, ...summaryActs, ...barActs((n) => nextWeight(state.active.items[n])),
   ...codeActs,
+  updateApp() {
+    const update = () => { try { sessionStorage.setItem('updated', '1'); } catch { /* it updates without saying so */ } $('#newer b').textContent = 'Updating…'; location.reload(); };
+    if (typed().length) confirmBox('Update now?', 'What you’ve typed on this screen isn’t saved yet.', 'Update', update, ''); else update();
+  },
   ...playerActs({
     link: (at, ex) => withVideo(at, ex)?.video || '',
     save(at, ex, url) {
@@ -711,9 +716,14 @@ calm.addEventListener('change', render);
 
 render();
 if (store.blocked) toast('This browser is blocking storage, so nothing you log will be saved.');
+try { if (sessionStorage.getItem('updated')) { sessionStorage.removeItem('updated'); toast('Updated. You’re on the newest version.'); } } catch { /* storage is blocked */ }
 if (damaged) toast('Your saved data couldn’t be read, so the app started fresh. The old data was kept aside.');
 keepData();
 addEventListener('appinstalled', keepData);
 const isLocal = ['localhost', '127.0.0.1'].includes(location.hostname);
-if ('serviceWorker' in navigator && (!isLocal || new URLSearchParams(location.search).has('sw'))) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && (!isLocal || new URLSearchParams(location.search).has('sw'))) {
+  const look = watchUpdates(navigator.serviceWorker, () => { newer = true; if (!state.active) renderDock(route); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look(); });
+  setInterval(look, 36e5); // left open all day
+}
 mirror();

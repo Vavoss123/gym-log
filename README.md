@@ -25,6 +25,7 @@ On iPhone, open it in Safari, then Share > Add to Home Screen.
 - **Reminders:** a message drops down when a break is over or you reach your distance, and your phone notifies you if you're in another app. You also get one on gym days. Phones can hold back reminders from web apps, so calendar alerts are the ones to rely on for exact times.
 - **Sharing:** turn a workout, or a whole plan you made, into a code. Send it to a friend, who pastes it into the app. No accounts, and nothing is stored online. Ready-made plans have short links.
 - **Backup:** save everything to a file and bring it back on any phone. The app reminds you every few weeks.
+- **Updates:** when there's a new version, a bar at the bottom says so. Tap it to update. It waits until your workout is over, and nothing you've saved is lost.
 
 Calories are estimates. Data stays in the browser it was entered in, so save a backup now and then. Shared workouts and plans travel inside the code itself, without your history, and with your notes only if you choose to include them. Videos come from YouTube when you tap one.
 
