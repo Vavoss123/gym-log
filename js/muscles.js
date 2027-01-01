@@ -23,12 +23,22 @@ WORKS.treadmill = WORKS.run; WORKS.treadwalk = WORKS.walk; Object.assign(WORKS, 
   frontraise: { shoulders: 1 }, triext: { triceps: 1 }, birddog: { lower: 1, abs: 0.5, glutes: 0.5 }, deadbug: { abs: 1 }, bicycle: { abs: 1 }, kneeraise: { abs: 1, forearms: 0.5 }, superman: { lower: 1, glutes: 0.5, hams: 0.5 },
   inclinewalk: { glutes: 1, calves: 1, quads: 0.5, hams: 0.5 }, bike: { quads: 1, glutes: 0.5, hams: 0.5, calves: 0.5 }, cross: { quads: 1, glutes: 0.5, hams: 0.5, calves: 0.5, back: 0.5 }, stairs: { quads: 1, glutes: 1, calves: 0.5 },
   rower: { back: 1, quads: 0.5, hams: 0.5, biceps: 0.5 }, skip: { calves: 1, quads: 0.5 },
+  highknees: WORKS.run, broadjump: { quads: 1, glutes: 1, hams: 0.5, calves: 0.5 }, start: { glutes: 1, hams: 1, calves: 0.5, quads: 0.5 }, shuffle: { quads: 1, glutes: 1, calves: 0.5 }, farmer: { forearms: 1, traps: 1, abs: 0.5 }, wallmarch: { quads: 0.5, glutes: 0.5, abs: 0.5 },
+  woodchop: { abs: 1, shoulders: 0.5 }, pallof: { abs: 1, shoulders: 0.5 }, reachthrough: { abs: 1, shoulders: 0.5 }, shouldertap: { abs: 1, shoulders: 0.5, chest: 0.5 }, revcrunch: { abs: 1 },
+  inclinebench: WORKS.bench, 'inclinebench-db': WORKS.bench, chestrow: WORKS.row, facepull: { shoulders: 1, back: 0.5, traps: 0.5 }, reversefly: { shoulders: 1, back: 0.5, traps: 0.5 }, cablefly: { chest: 1, shoulders: 0.5 }, pikepush: { shoulders: 1, triceps: 0.5 }, wallpress: { shoulders: 1 },
+  pronepull: { back: 1, shoulders: 0.5 }, backwidow: { back: 1, shoulders: 0.5 }, iytw: { shoulders: 1, traps: 1, back: 0.5 }, snowangel: { shoulders: 1, back: 1, lower: 0.5 },
+  selfcurl: { biceps: 1, forearms: 0.5 }, wristhold: { forearms: 1 }, wristcurl: { forearms: 1 },
+  slrdl: { hams: 1, glutes: 1, lower: 0.5 }, revlunge: WORKS.lunge, 'revlunge-db': WORKS.lunge, sidelunge: WORKS.lunge, 'sidelunge-db': WORKS.lunge, trapbar: { quads: 1, hams: 1, glutes: 1, lower: 0.5, traps: 0.5, forearms: 0.5 }, walkout: { hams: 1, glutes: 0.5 }, slbridge: WORKS.bridge, lyingcurl: WORKS.legcurl,
+  abductor: { glutes: 1 }, sideleg: { glutes: 1 }, adductor: { quads: 0.5 }, innerleg: { quads: 0.5 }, // inner thighs aren't on the map, so this is the nearest
+  slcalf: WORKS.calf, bentcalf: WORKS.calf, seatedcalf: WORKS.calf, tibraise: { calves: 0.5 }, squatcalf: { quads: 1, glutes: 1, calves: 1 },
 });
+/** Exercises that share a figure with another but work something else. */
+const BY_ID = Object.assign(Object.create(null), { hammer: { biceps: 1, forearms: 1 }, 'rev-curl': { forearms: 1, biceps: 0.5 }, 'close-pushup': { triceps: 1, chest: 0.5, shoulders: 0.5 } });
 /** Figures that loosen you up. They don't count as work for any muscle. */
 export const STRETCHES = new Set(['sidebend', 'armswing', 'fold', 'hipstretch']);
-const MOVING = new Set(['run', 'walk', 'treadmill', 'treadwalk', 'inclinewalk', 'bike', 'cross', 'stairs', 'rower', 'skip']);
+export const MOVING = new Set(['highknees', 'run', 'walk', 'treadmill', 'treadwalk', 'inclinewalk', 'bike', 'cross', 'stairs', 'rower', 'skip']);
 /** Muscles for an exercise, hardest worked first: { chest: 1, triceps: 0.5 } */
-export const worksOf = (ex) => (ex?.id === 'hammer' ? { biceps: 1, forearms: 1 } : WORKS[ex?.anim] || {});
+export const worksOf = (ex) => BY_ID[ex?.id] || WORKS[ex?.anim] || {};
 /** Ten minutes of cardio counts like one set. */
 export const TEN_MIN = 600;
 const amount = (anim, sets) => (MOVING.has(anim) ? sets.reduce((n, s) => n + (s.r || 0), 0) / TEN_MIN : sets.length);

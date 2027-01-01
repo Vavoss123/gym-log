@@ -1,3 +1,4 @@
+import { LEON_DAYS, LEON_NOTES, LEON_SWAPS, LEON_WEEKS } from './leon.js';
 // Built-in exercises, workouts and plans. Exercises: [id, name, animation, mode]
 // mode: weight = weight and reps, reps = reps only, time = seconds, cardio = seconds with distance and incline
 export const MODES = { weight: 'Weight and reps', reps: 'Reps only', time: 'Time', cardio: 'Time, distance and incline' };
@@ -27,6 +28,14 @@ export const EXERCISES = [
   ['bike', 'Exercise bike', 'bike', 'cardio'], ['cross-trainer', 'Cross trainer', 'cross', 'cardio'], ['stairs', 'Stair climber', 'stairs', 'cardio'], ['rower', 'Rowing machine', 'rower', 'cardio'],
   ['jog', 'Easy jog', 'run', 'time'], ['fast-run', 'Fast run', 'run', 'time'], ['walk', 'Walk', 'walk', 'time'],
   ['dyn-stretch', 'Dynamic stretches', 'sidebend', 'time'], ['shoulder-mob', 'Shoulder mobility', 'armswing', 'time'], ['cool-down', 'Cool-down stretches', 'fold', 'time'], ['stretch', 'Stretching and mobility', 'hipstretch', 'time'],
+  ['run-drills', 'Running drills', 'highknees', 'time'], ['broad-jump', 'Broad jump', 'broadjump', 'reps'], ['standing-start', 'Standing start', 'start', 'reps'], ['side-shuffle', 'Side shuffle', 'shuffle', 'reps'], ['mirror-drill', 'Partner mirror drill', 'shuffle', 'time'], ['wall-march', 'Wall march', 'wallmarch', 'reps'],
+  ['woodchop', 'Cable woodchop', 'woodchop', 'weight'], ['pallof', 'Pallof press', 'pallof', 'weight'], ['reach-through', 'Side plank reach-through', 'reachthrough', 'reps'], ['shoulder-tap', 'Plank shoulder tap', 'shouldertap', 'reps'], ['rev-crunch', 'Reverse crunch', 'revcrunch', 'reps'],
+  ['incline-bench', 'Incline barbell press', 'inclinebench', 'weight'], ['incline-db', 'Incline dumbbell press', 'inclinebench-db', 'weight'], ['cable-fly', 'Low-to-high cable fly', 'cablefly', 'weight'], ['weighted-pullup', 'Weighted pull-up', 'pullup', 'weight'], ['chest-row', 'Chest-supported row', 'chestrow', 'weight'], ['face-pull', 'Cable face pull', 'facepull', 'weight'], ['rev-pec-deck', 'Reverse pec deck', 'reversefly', 'weight'],
+  ['slow-pushup', 'Slow push-up', 'pushup', 'reps'], ['paused-pushup', 'Paused push-up', 'pushup', 'reps'], ['close-pushup', 'Close-grip push-up', 'pushup', 'reps'], ['pike-pushup', 'Pike push-up', 'pikepush', 'reps'], ['prone-pulldown', 'Prone lat pulldown', 'pronepull', 'reps'], ['back-widow', 'Back widow', 'backwidow', 'reps'], ['iytw', 'Prone I-Y-T-W raise', 'iytw', 'reps'], ['snow-angel', 'Reverse snow angel', 'snowangel', 'reps'], ['wall-press', 'Side press into wall', 'wallpress', 'time'],
+  ['rev-curl', 'Reverse curl', 'curl', 'weight'], ['self-curl', 'Self-resisted curl', 'selfcurl', 'reps'], ['farmer', 'Farmer’s walk', 'farmer', 'time'], ['wrist-curl', 'Wrist curl', 'wristcurl', 'weight'], ['wrist-ext', 'Wrist extension', 'wristcurl', 'weight'], ['wrist-iso', 'Wrist holds', 'wristhold', 'time'], ['wrist-ext-hold', 'Wrist extension hold', 'wristhold', 'time'], ['wrist-flex-hold', 'Wrist flexion hold', 'wristhold', 'time'],
+  ['trap-bar', 'Trap bar deadlift', 'trapbar', 'weight'], ['sl-rdl', 'Single-leg Romanian deadlift', 'slrdl', 'reps'], ['db-rev-lunge', 'Dumbbell reverse lunge', 'revlunge-db', 'weight'], ['rev-lunge', 'Reverse lunge', 'revlunge', 'reps'], ['slow-split', 'Slow split squat', 'lunge', 'reps'], ['paused-split', 'Paused split squat', 'lunge', 'reps'], ['db-lat-lunge', 'Dumbbell lateral lunge', 'sidelunge-db', 'weight'], ['lat-lunge', 'Lateral lunge', 'sidelunge', 'reps'], ['squat-calf', 'Squat to calf raise', 'squatcalf', 'reps'],
+  ['ham-walkout', 'Hamstring walkout', 'walkout', 'reps'], ['sl-bridge', 'Single-leg glute bridge', 'slbridge', 'reps'], ['lying-curl', 'Lying leg curl', 'lyingcurl', 'weight'], ['abductor', 'Hip abduction machine', 'abductor', 'weight'], ['adductor', 'Hip adduction machine', 'adductor', 'weight'], ['side-abduct', 'Side-lying hip abduction', 'sideleg', 'reps'], ['side-adduct', 'Side-lying hip adduction', 'innerleg', 'reps'],
+  ['sl-calf', 'Single-leg calf raise', 'slcalf', 'reps'], ['bent-calf', 'Bent-knee calf raise', 'bentcalf', 'reps'], ['seated-calf', 'Seated calf raise', 'seatedcalf', 'weight'], ['tib-raise', 'Tibialis raise', 'tibraise', 'reps'],
 ].map(([id, name, anim, mode]) => ({ id, name, anim, mode }));
 
 // A how-to video for some exercises: [YouTube id, who made it]. Your own link on an exercise is used instead.
@@ -36,12 +45,27 @@ const DEMOS = Object.assign(Object.create(null), {
   goblet: ['zBV3ceGyAxw', 'PureGym'], 'leg-press': ['p5dCqF7wWUw', 'PureGym'], 'bw-thrust': ['7XuNzi5rcj4', 'PureGym'], 'leg-curl': ['_2Kd0d-JEUM', 'NASM'], 'bw-squat': ['l83R5PblSMA', 'PureGym'], bridge: ['tqp5XQPpTxY', 'PureGym'], 'step-up': ['L3QlEL8n7A0', 'KJ Support Team'], 'db-rdl': ['RApyTtH6qAo', 'Kimberly Kinch'],
   pulldown: ['JGeRYIZdojU', 'PureGym'], 'cable-row': ['lJoozxC0Rns', 'PureGym'], 'chest-press': ['sqNwDkUU_Ps', 'PureGym'], 'incline-pushup': ['yAbg3_pJKvw', 'PureGym'], 'db-press': ['rO_iEImwHyo', 'Max Euceda'], curl: ['d_TfENBv38s', 'Live Lean TV'], pushdown: ['qHDrQglWgS4', 'Buff Dudes Workouts'],
   plank: ['QpOgJLqeo14', 'Nuffield Health'], 'dead-bug': ['8NBNM8haZx0', 'ChoosePT'], crunch: ['NIqgTCTd2MM', 'Howcast'], 'bicycle-crunch': ['wnuLak2onoA', 'PureGym'], 'bird-dog': ['LaLKNS7mxrk', 'Margaret Martin'],
+  'run-drills': ['dB5W4LZf0JU', 'The Movement Fix'], 'broad-jump': ['Fhz-s_Hqo8I', 'uoasportsagility'], 'standing-start': ['13K8CIuUlXY', 'Outperform'], 'side-shuffle': ['mziPKITnPeQ', 'Get Healthy U'], 'mirror-drill': ['Pb15pCX16H8', 'Olympia Fitness and Performance'], 'squat-calf': ['AXPF2ps_V10', 'Critical Bench Compound'], 'wall-march': ['uB-9aqwpO4I', 'Science for Sport'], 'fast-run': ['SQkUNxMNIww', 'The Running Channel'], jog: ['xAAoPPCkQ_Y', 'Jacob Thomson'],
+  woodchop: ['DoACGlPyQTI', 'Cutler Nutrition'], pallof: ['0WtwA3p_OmQ', 'Fit Father Project'], 'reach-through': ['OJoQj2HLcv4', 'Forge Personal Training'], 'shoulder-tap': ['sNmFn1qmT28', 'Born Fitness'], 'rev-crunch': ['XY8KzdDcMFg', 'PureGym'],
+  'incline-bench': ['2jFFCy8JBU8', 'PureGym'], 'incline-db': ['oZVCBM9f8Eo', 'PureGym'], bench: ['CjHIKDQ4RQo', 'PureGym'], 'cable-fly': ['2Tu5s-pl1bo', 'Idris'], pullup: ['PHdHnZcbsB8', 'PureGym'], 'weighted-pullup': ['PHdHnZcbsB8', 'PureGym'], 'chest-row': ['_b6ch2nIchk', 'Fit Father Project'], 'lat-raise': ['z-kOn7flIZg', 'PureGym'], 'face-pull': ['0Po47vvj9g4', 'PureGym'], 'rev-pec-deck': ['jWOwdMdtAfk', 'Kaylee Jollota'], 'tri-ext': ['dxdr8iSRLA8', 'OPEX Fitness'],
+  'slow-pushup': ['IODxDxX7oi4', 'Calisthenicmovement'], 'paused-pushup': ['IODxDxX7oi4', 'Calisthenicmovement'], 'close-pushup': ['F1Lq9LnyvVc', 'Brian Moyle Fitness'], 'pike-pushup': ['2b5t0Cu2nQI', 'NASM'], 'prone-pulldown': ['XERJRwGDa1Q', 'Naomi Rabon'], 'back-widow': ['ep6MsYPCKuc', 'Brian Moyle Fitness'], iytw: ['egcK49J5Q-Y', 'kafetters'], 'snow-angel': ['8TZmPjoY6hQ', 'Pro Gym Workout'], 'wall-press': ['ocy3UYV3ikc', 'Rehab My Patient'],
+  'rev-curl': ['MOEMvgYzNZQ', 'Marzrodie'], 'self-curl': ['3LixnZr0YKo', 'Nutracheck'], farmer: ['8OtwXwrJizk', 'PureGym'], 'wrist-curl': ['3VLTzIrnb5g', 'PureGym'], 'wrist-ext': ['UcwgCTkVvIQ', 'PureGym'], 'wrist-iso': ['Z0QeYB-o77c', 'Virtual Hand Care'], 'wrist-ext-hold': ['eN11ojJIVZE', 'Rehab My Patient'], 'wrist-flex-hold': ['Z0QeYB-o77c', 'Virtual Hand Care'],
+  squat: ['rrJIyZGlK8c', 'PureGym'], 'slow-split': ['vvZHaPGOIWU', 'Purple Patch Fitness'], 'paused-split': ['vvZHaPGOIWU', 'Purple Patch Fitness'], 'sl-rdl': ['DjGubFHUk5I', 'Training Therapie Exercices'], 'db-rev-lunge': ['Q2k3kYbtOcI', 'OPEX Fitness'], 'rev-lunge': ['9PbG7e2tqjE', 'The Pump Club'], 'ham-walkout': ['theH8ZVi66U', 'The Pump Club'], abductor: ['G_8LItOiZ0Q', 'PureGym'], 'side-abduct': ['i2r_o6JRdyU', 'Physical Therapy Nation'],
+  calf: ['VArtkSV3eN0', 'Colossus Fitness'], 'sl-calf': ['IphGZ8OlfYg', 'PureGym'], 'tib-raise': ['nQKgHwi8W9E', 'PrimeMVMNT'], 'wall-sit': ['eb7vLD6V-iU', 'Chelmsford Physio'], 'seated-calf': ['Bx6elAOgxMI', 'MyTrainingPRO'], 'bent-calf': ['C3tLEvqrW4E', 'Greg Lehman'],
+  'trap-bar': ['VNgxEhOoOjo', 'How to Beast'], 'sl-bridge': ['sVfp4LN9niA', 'PureGym'], 'db-lat-lunge': ['lrhTa-GqCPY', 'Rehab My Patient'], 'lat-lunge': ['PM4PMHEIjmM', 'Clench Fitness'], 'lying-curl': ['5xR8tvg4-yM', 'Wolfson College, Oxford'], adductor: ['CjAVezAggkI', 'PureGym'], 'side-adduct': ['lhwT35sshrI', 'Baptist Health'],
 });
 export const demo = (exId) => (DEMOS[exId] ? { url: `https://www.youtube.com/watch?v=${DEMOS[exId][0]}`, by: DEMOS[exId][1] } : null);
 
+const watch = (v) => `https://www.youtube.com/watch?v=${v}`;
+/** Who made each built-in video, for when one is saved on an exercise as its own link. */
+const BY = new Map([...Object.values(DEMOS), ['QFbZevA7dps', 'NASM'], ['iRBeEc0zEtA', 'The Pump Club']].map(([v, by]) => [watch(v), by]));
+export const madeBy = (url) => BY.get(url) || null;
+
+/** An exercise in a workout, from a row: [id, sets, reps or [from, to], break, note, video] */
+const item = ([exId, sets, reps, rest, note, video]) => ({ exId, sets, reps: [reps].flat().at(-1), ...(Array.isArray(reps) && { low: reps[0] }), rest, video: video ? watch(video) : '', ...(note && { note }) });
 const w = (id, name, effort, color, items, about) => ({
   id, name, effort, color, video: '', ...(about && { note: about }),
-  items: items.map(([exId, sets, reps, rest, note]) => ({ exId, sets, reps, rest, video: '', ...(note && { note }) })),
+  items: items.map(item),
 });
 const all = [
   w('s-push', 'Push', 'moderate', 0, [['bench', 4, 8, 120], ['ohp', 3, 8, 120], ['lat-raise', 3, 12, 60], ['pushdown', 3, 12, 60], ['pushup', 2, 15, 60]]),
@@ -59,13 +83,21 @@ const all = [
   w('p-tone-cardio', 'Cardio and core', 'moderate', 1, [['tread-walk', 1, 300, 0], ['incline-walk', 1, 900, 0], ['bike', 1, 600, 0], ['cross-trainer', 1, 600, 0, 'Or swap this for the stair climber.'], ['dead-bug', 3, 10, 45, '10 each side.'], ['crunch', 3, 12, 45], ['bicycle-crunch', 2, 10, 45, '10 each side.'], ['plank', 3, 30, 45, '20 to 30 seconds.'], ['cool-down', 1, 300, 0]], 'Keep a pace that lets you hold a conversation.'),
   w('p-tone-upper', 'Upper body and arms', 'moderate', 0, [['rower', 1, 300, 0, 'Keep it light.'], ['shoulder-mob', 1, 300, 0], ['pulldown', 3, 12, 60], ['cable-row', 3, 12, 60], ['chest-press', 3, 12, 60], ['db-press', 2, 12, 60], ['curl', 2, 12, 60, 'With dumbbells.'], ['pushdown', 2, 12, 60, 'With the rope.'], ['db-rdl', 2, 12, 60], ['bw-squat', 2, 15, 60], ['cool-down', 1, 300, 0, 'An easy walk, then stretches.']]),
   w('p-tone-full', 'Full-body conditioning', 'light', 3, [['tread-walk', 1, 300, 0], ['dyn-stretch', 1, 300, 0], ['bw-squat', 2, 15, 45], ['bridge', 2, 15, 45], ['step-up', 2, 10, 45, '10 each leg.'], ['incline-pushup', 2, 10, 45], ['bird-dog', 2, 10, 45, '10 each side.'], ['incline-walk', 1, 1200, 0, 'Or swap this for the exercise bike.'], ['stretch', 1, 600, 0]], 'Optional. Keep it light, and rest if you’re still sore from Friday.'),
+  // Each day for the gym, then the same day at home.
+  ...LEON_DAYS.flatMap(([id, name, effort, color, about, rows]) => [0, 1].map((home) => w(id + (home ? '-home' : ''), name + (home ? ' at home' : ''), effort, color, rows.map((r) => (Array.isArray(r[0]) ? r[home] : r)), about))),
 ];
+/** Other exercises a plan offers in place of one of its own. */
+const OTHER = new Map([['p-tone-cardio', [['cross-trainer', ['stairs', 1, 600, 0]]]], ['p-tone-full', [['incline-walk', ['bike', 1, 1200, 0]]]],
+  ...LEON_DAYS.flatMap(([id, , , , , rows]) => [0, 1].map((home) => [id + (home ? '-home' : ''), [...rows.filter((r) => Array.isArray(r[0])).map((r) => [r[home][0], r[1 - home]]), ...LEON_SWAPS]]))]);
+export const othersFor = (wid, exId) => (OTHER.get(wid) || []).filter(([x]) => x === exId).map(([, r]) => item(r));
 export const LIB = Object.assign(Object.create(null), Object.fromEntries(all.map((x) => [x.id, x])));
 export const starterWorkouts = () => structuredClone(all.slice(0, 6));
 
-const plan = (id, name, weeks, about, days) => ({ id, name, weeks, about, days: days.map(([dow, wid]) => ({ dow, wid, time: '18:00' })) });
+const plan = (id, name, weeks, about, days, more) => ({ id, name, weeks, about, days: days.map(([dow, wid]) => ({ dow, wid, time: '18:00' })), ...more });
 export const PLANS = [
   plan('tpl-toning', 'Toning and fitness', 8, 'For beginners. About an hour each day, with a how-to video for every exercise. Saturday is optional.', [[0, 'p-tone-legs'], [2, 'p-tone-cardio'], [4, 'p-tone-upper'], [5, 'p-tone-full']]),
+  plan('tpl-leon', 'Leon Kennedy', LEON_WEEKS, 'Inspired by the Resident Evil character. Monday to Friday at the gym, up to 2 hours a day, with a how-to video for every exercise.', LEON_DAYS.map(([id], dow) => [dow, id]), { notes: LEON_NOTES, other: ['tpl-leon-home', 'No gym? Do it at home'] }),
+  plan('tpl-leon-home', 'Leon Kennedy at home', LEON_WEEKS, 'Inspired by the Resident Evil character. Monday to Friday with no equipment, up to 2 hours a day, with a how-to video for every exercise.', LEON_DAYS.map(([id], dow) => [dow, id + '-home']), { notes: LEON_NOTES, other: ['tpl-leon', 'Going to a gym? See the gym version'] }),
   plan('tpl-ppl', 'Push pull legs', 8, 'The classic gym split. Each muscle group gets its own day.', [[0, 's-push'], [2, 's-pull'], [4, 's-legs']]),
   plan('tpl-strong', 'First strength plan', 8, 'Two full-body workouts taking turns. A good place to start with a barbell.', [[0, 'p-full-a'], [2, 'p-full-b'], [4, 'p-full-a']]),
   plan('tpl-split', 'Upper lower', 8, 'Four days a week, with everything trained twice.', [[0, 'p-upper'], [1, 'p-lower'], [3, 'p-upper'], [4, 'p-lower']]),

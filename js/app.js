@@ -1,14 +1,15 @@
 import { advise, keyFor, record } from './bests.js';
 import * as C from './calc.js';
-import { COLORS, demo, EXERCISES, FLAT, LIB, MODES } from './data.js';
+import { COLORS, demo, EXERCISES, FLAT, LIB, MODES, othersFor } from './data.js';
 import { ANIMS, ANIM_NAMES, muscles } from './figures.js';
 import * as S from './store.js';
 import { nextUp } from './schedule.js';
 import { codeFrom, decodeWorkout, encodeWorkout } from './share.js';
 import { bindCharts, resetCharts } from './charts.js';
+import { LEON_WEEKS } from './leon.js';
 import { draftBox } from './drafts.js';
 import { fixActs, fixes, fixInput, fixViews } from './fix.js';
-import { $, about, arrived, bests, bestText, body, buttons, calm, clipOf, close, commit, confirmBox, current, damaged, didSet, dlg, changeText, dropDown, du, esc, faceOf, fig, findEx, go, goal, gone, guessKcal, hooks, icon, isTimed, kg, km, minutes, moving, needStats, newBests, noteBox, open, playBtn, poster, recordText, said, sendLink, setState, setText, slotName, state, still, store, submitDialog, sync, tight, toast, today, train, what, whenText, wonLine, wu } from './core.js';
+import { $, about, arrived, bests, bestText, body, buttons, calm, clipOf, close, commit, confirmBox, current, damaged, didSet, dlg, changeText, dropDown, du, esc, faceOf, fig, findEx, go, goal, gone, guessKcal, hooks, icon, isTimed, kg, km, minutes, moving, musicFor, needStats, newBests, noteBox, open, playBtn, poster, recordText, said, sendLink, setState, setText, slotName, state, still, store, submitDialog, sync, thisWeek, tight, toast, today, train, weekFor, what, whenText, wonLine, wu } from './core.js';
 import { gpsActs, gpsSync, outdoors, paintRun, runNotes, runNumbers } from './gps.js';
 import { lockActs, lockBtn, paintLock } from './lock.js';
 import { facts, lastNote, logActs, progressView, runForm, runList, weigh, worksCard } from './log.js';
@@ -32,6 +33,8 @@ const usualRest = (mode) => (mode === 'cardio' ? 0 : state.prefs.rest ?? 90);
 const barbell = (items) => `<div class="bar" aria-hidden="true">${items.map((i) => `<span class="plate-side" style="--fill:${(100 * i.sets.filter((s) => s.done).length) / i.sets.length}%;height:${Math.min(100, 38 + i.sets.length * 12)}%"></span>`).join('')}</div>`;
 const video = (url, text = 'Watch video') => (S.safeUrl(url) ? `<a class="link clip" href="${esc(S.safeUrl(url))}" target="_blank" rel="noopener noreferrer">${icon('video')}${text}</a>` : '');
 const clip = (i) => { const c = clipOf(i); return c ? video(c.url, c.text) : ''; };
+/** Which week of its plan a workout is in, when that changes what you do. */
+const weekNote = (wid) => { const p = weekFor(wid); return p ? `<p class="note"><b>Week ${p.week} of ${LEON_WEEKS}. ${p.focus}.</b> ${p.how}</p>` : ''; };
 const exRows = (w, find = findEx) => w.items.map((i) => { const e = find(i.exId); return `<li class="ex">${fig(e.anim)}<div class="grow"><h3>${esc(e.name)}</h3><p>${goal(e, i)}${i.rest ? `, ${C.clock(i.rest * 1000)} break` : ', no break'}</p>${said(i.note)}${clip(i)}</div></li>`; }).join('');
 
 // ---------- Views ----------
@@ -46,11 +49,11 @@ const views = {
   workout(id) {
     const w = state.workouts.find((x) => x.id === id);
     if (!w) return gone('That workout isn’t here any more.');
-    const k = guessKcal(w);
-    return `<div class="bleed">${poster({ ...what(id), says: `${about(w)}${k ? ` and ${Math.round(k)} kcal` : ''}. ${C.EFFORT[w.effort].label} effort.`, tag: 'h1', cls: 'hero', moves: true, top: '<a class="back" href="#/workouts">All workouts</a>', more: `<button class="btn big" data-act="start" data-id="${w.id}">Start workout</button>` })}</div>
-      <div class="stack"><div class="grid3"><a class="btn alt" href="#/edit/${w.id}">${icon('edit')}Edit</a><button class="btn alt" data-act="share" data-id="${w.id}">${icon('share')}Share</button><button class="btn alt" data-act="copy" data-id="${w.id}">${icon('copy')}Copy</button></div>
+    const items = thisWeek(id, w.items), now = { ...w, items }, k = guessKcal(now);
+    return `<div class="bleed">${poster({ ...what(id), says: `${about(now)}${k ? ` and ${Math.round(k)} kcal` : ''}. ${C.EFFORT[w.effort].label} effort.`, tag: 'h1', cls: 'hero', moves: true, top: '<a class="back" href="#/workouts">All workouts</a>', more: `<button class="btn big" data-act="start" data-id="${w.id}">Start workout</button>` })}</div>
+      <div class="stack"><div class="grid3"><a class="btn alt" href="#/edit/${w.id}">${icon('edit')}Edit</a><button class="btn alt" data-act="share" data-id="${w.id}">${icon('share')}Share</button><button class="btn alt" data-act="copy" data-id="${w.id}">${icon('copy')}Copy</button></div>${weekNote(id)}${musicFor(id) ? `<div>${musicFor(id)}</div>` : ''}
       <section class="panel stack">${noteBox('workout:' + id, 'Notes', w.note, 'Anything to remember for this workout')}${lastNote(id)}</section>
-      ${w.video ? `<div>${video(w.video, 'Watch workout video')}</div>` : ''}${w.items.length ? `<div class="head tight"><h2>Exercises</h2><button class="link" id="wbreaks" data-act="workoutBreaks" data-id="${w.id}">${icon('clock')}Change breaks</button></div>` : ''}<ul class="list">${exRows(w)}</ul>${worksCard('What it works', planned(w.items, findEx))}<div><button class="link danger" data-act="delWorkout" data-id="${w.id}">${icon('trash')}Delete workout</button></div></div>`;
+      ${w.video ? `<div>${video(w.video, 'Watch workout video')}</div>` : ''}${w.items.length ? `<div class="head tight"><h2>Exercises</h2><button class="link" id="wbreaks" data-act="workoutBreaks" data-id="${w.id}">${icon('clock')}Change breaks</button></div>` : ''}<ul class="list">${exRows(now)}</ul>${worksCard('What it works', planned(items, findEx))}<div><button class="link danger" data-act="delWorkout" data-id="${w.id}">${icon('trash')}Delete workout</button></div></div>`;
   },
 
   edit(id) {
@@ -67,7 +70,7 @@ const views = {
       ${more(draft.note || draft.video, 'Notes and video', `<label>Notes<textarea data-draft="note" rows="2" maxlength="1000" placeholder="Anything to remember for this workout">${esc(draft.note)}</textarea></label><label>Video link<input data-draft="video" inputmode="url" value="${esc(draft.video)}" placeholder="https://youtu.be/…"></label>`)}
       <div class="head tight"><h2>Exercises</h2>${draft.items.length > 1 ? `<button class="link" id="allBreaks" data-act="allBreaks">${icon('clock')}Change breaks</button>` : ''}</div>
       ${draft.items.map((i, n) => { const e = findEx(i.exId), c = e.mode === 'cardio'; return `<section class="panel stack"><div class="row">${still(e.anim)}<h3 class="grow">${esc(e.name)}</h3><button class="round danger" data-act="dropItem" data-n="${n}" aria-label="Remove ${esc(e.name)}">${icon('trash')}</button></div>
-        <div class="${e.mode === 'weight' ? 'grid4' : 'grid3'}">${f(n, 'sets', 'Sets', i.sets)}${c ? f(n, 'mins', 'Minutes', i.mins ?? minutes(i.reps)) : f(n, 'reps', e.mode === 'time' ? 'Seconds' : 'Reps', i.reps)}${e.mode === 'weight' ? f(n, 'wt', `Weight, ${wu()}`, i.wt ?? (i.weight ? C.fmtWeight(i.weight, wu()) : '')) : ''}${f(n, 'rest', 'Break, sec', i.rest)}</div>
+        <div class="${e.mode === 'weight' ? 'grid4' : 'grid3'}">${f(n, 'sets', 'Sets', i.sets)}${c ? f(n, 'mins', 'Minutes', i.mins ?? minutes(i.reps)) : f(n, 'reps', e.mode === 'time' ? 'Seconds' : 'Reps', i.low && typeof i.reps === 'number' ? `${i.low}-${i.reps}` : i.reps)}${e.mode === 'weight' ? f(n, 'wt', `Weight, ${wu()}`, i.wt ?? (i.weight ? C.fmtWeight(i.weight, wu()) : '')) : ''}${f(n, 'rest', 'Break, sec', i.rest)}</div>
         <div class="row ends">${more(i.note || i.video, 'Note and video', `<label>Note<textarea data-item="${n}" data-k="note" rows="2" maxlength="1000" placeholder="${c ? 'Speed, incline settings…' : 'Seat height, grip, cues…'}">${esc(i.note)}</textarea></label><label>Video link<input data-item="${n}" data-k="video" inputmode="url" value="${esc(i.video)}" placeholder="https://youtu.be/…"></label>${demo(i.exId) ? `<p class="soft small">Leave it empty to use the one by ${esc(demo(i.exId).by)}.</p>` : ''}`)}<div class="tools">${mover(n, -1, 'up', !n)}${mover(n, 1, 'down', n === draft.items.length - 1)}</div></div></section>`; }).join('')}
       <button class="btn alt wide" data-act="pick">${icon('plus')}Add exercise</button>
       <div class="grid2"><button class="btn alt" data-act="cancelEdit">Discard changes</button><button class="btn" data-act="saveEdit">Save workout</button></div></div>`;
@@ -78,7 +81,7 @@ const views = {
     if (!a || a.type !== 'workout') return gone('No workout running.');
     const cur = current(a), w = state.workouts.find((x) => x.id === a.wid);
     return `<div class="live c${a.color}"><div class="clockhead ${a.pausedAt ? 'paused' : ''}"><div class="clocks"><div class="grow"><div class="total" data-total></div><p class="soft small">${a.pausedAt ? 'Paused' : 'Total time'}<span data-kcal></span></p></div><button id="pause" class="round big" data-act="pause" aria-label="${a.pausedAt ? 'Resume' : 'Pause'}">${icon(a.pausedAt ? 'play' : 'pause')}</button><button class="btn" data-act="finish">Finish</button></div><div class="barrow">${barbell(a.items)}${lockBtn()}</div></div>
-      <div class="stack"><h1>${esc(a.name)}</h1>${said(w?.note)}${lastNote(a.wid)}${needStats()}<div class="boxes">${a.items.map((i, n) => exercise(i, n, cur)).join('')}</div>
+      <div class="stack"><h1>${esc(a.name)}</h1>${musicFor(a.wid) ? `<div>${musicFor(a.wid)}</div>` : ''}${weekNote(a.wid)}${said(w?.note)}${lastNote(a.wid)}${needStats()}<div class="boxes">${a.items.map((i, n) => exercise(i, n, cur)).join('')}</div>
       <button class="btn alt wide" id="addLive" data-act="addLive">${icon('plus')}Add exercise</button><button class="btn big wide" data-act="finish">Finish workout</button><div><button class="link danger" data-act="abandon">${icon('trash')}Discard this workout</button></div></div></div>`;
   },
 
@@ -99,7 +102,7 @@ const views = {
   run() {
     const a = state.active;
     const going = a?.type === 'run', mill = (going ? a.place : state.prefs.place) === 'treadmill', anim = mill ? 'treadmill' : 'run';
-    if (going) return `<div class="bleed"><div class="poster hero c4 ${a.pausedAt ? 'paused' : ''}">${fig(anim)}<div class="words"><p>${a.pausedAt ? 'Paused' : mill ? 'Treadmill run' : 'Run'}</p><div class="total" role="timer" data-total></div>${mill ? '' : runNumbers()}</div><div class="row more"><button id="pause" class="btn big alt" data-act="pause">${a.pausedAt ? 'Resume' : 'Pause'}</button><button class="btn big" data-act="finishRun">Finish</button>${lockBtn('btn big alt only')}</div></div></div><div class="stack">${mill ? '<p class="soft">You’ll enter the distance and incline from the treadmill when you finish. Calories are worked out from your pace.</p>' : runNotes(a)}<div><button class="link danger" data-act="abandon">${icon('trash')}Discard this run</button></div></div>`;
+    if (going) return `<div class="bleed"><div class="poster hero c4 ${a.pausedAt ? 'paused' : ''}">${fig(anim)}<div class="words"><p>${a.pausedAt ? 'Paused' : mill ? 'Treadmill run' : 'Run'}</p><div class="total" role="timer" data-total></div>${mill ? '' : runNumbers()}</div><div class="row more"><button id="pause" class="btn big alt" data-act="pause">${a.pausedAt ? 'Resume' : 'Pause'}</button><button class="btn big" data-act="finishRun">Finish</button>${lockBtn('btn big alt only')}</div></div></div><div class="stack">${musicFor('run') ? `<div>${musicFor('run')}</div>` : ''}${mill ? '<p class="soft">You’ll enter the distance and incline from the treadmill when you finish. Calories are worked out from your pace.</p>' : runNotes(a)}<div><button class="link danger" data-act="abandon">${icon('trash')}Discard this run</button></div></div>`;
     const spot = (v, text) => `<button id="at${v}" data-act="place" data-v="${v}" aria-pressed="${(v === 'treadmill') === mill}">${text}</button>`;
     return `<div class="head"><h1>Runs</h1><button class="btn alt" data-act="addRun">${icon('plus')}Past run</button></div>${train('run')}<div class="bleed">${poster({ color: 4, anim, name: mill ? 'Treadmill' : 'Run', says: mill ? 'Time it here, then add the distance and incline.' : 'Distance and pace as you go.', cls: 'hero short', moves: true, more: `<div class="pills" role="group" aria-label="Where">${spot('outside', 'Outside')}${spot('treadmill', 'Treadmill')}</div><button class="btn big" data-act="startRun">Start run</button>` })}</div><div class="stack">${mill ? '' : runNotes(null)}${needStats()}
       ${state.runs.length ? `<div class="head tight"><h2>Recent runs</h2><a class="link" href="#/progress/runs">See progress</a></div><div>${runList(5)}</div>` : '<p class="soft">Your runs will be listed here with distance and pace.</p>'}</div>`;
@@ -146,7 +149,7 @@ function newWeights(s) {
 function lastSets(exId) {
   return state.sessions.filter((s) => s.items.some((i) => i.exId === exId)).sort((a, b) => b.t - a.t)[0]?.items.find((i) => i.exId === exId).sets || [];
 }
-const hint = (i, k) => { const last = lastSets(i.exId), p = last[Math.min(k, last.length - 1)]; const now = i.sets.slice(0, k).findLast((s) => s.done && s.w !== null); return { w: now?.w ?? i.targetW ?? p?.w ?? null, r: p?.r ?? i.target }; };
+const hint = (i, k) => { const last = lastSets(i.exId), p = last[Math.min(k, last.length - 1)]; const now = i.sets.slice(0, k).findLast((s) => s.done && s.w !== null); return { w: now?.w ?? i.targetW ?? p?.w ?? null, r: p?.r ?? i.low ?? i.target }; };
 /** The exercise you're on: the first with a set still to do. */
 /** An exercise as it goes into a running workout, before its sets. */
 const live = (e, o) => ({ ...e, exId: e.id, targetW: null, video: '', ...o });
@@ -169,7 +172,7 @@ function advice(i) {
 }
 function exercise(i, n, cur) {
   const did = i.sets.filter((s) => s.done).length, all = did === i.sets.length, show = opened.get(n) ?? n === cur, name = esc(i.name), won = recordNow(i), best = bests().best.get(keyFor(i));
-  const head = `<h2 class="exhead"><button id="h${n}" data-act="toggleEx" data-n="${n}" aria-expanded="${show}">${show ? fig(i.anim) : still(i.anim)}<span class="grow">${name}<span class="soft small">${goal(i, { sets: i.sets.length, reps: i.target, weight: i.targetW })}${won && !show ? '. New best' : ''}</span></span><span class="count">${all ? TICK : `${did}/${i.sets.length}`}</span></button></h2>`;
+  const head = `<h2 class="exhead"><button id="h${n}" data-act="toggleEx" data-n="${n}" aria-expanded="${show}">${show ? fig(i.anim) : still(i.anim)}<span class="grow">${name}<span class="soft small">${goal(i, { sets: i.sets.length, reps: i.target, low: i.low, weight: i.targetW })}${won && !show ? '. New best' : ''}</span></span><span class="count">${all ? TICK : `${did}/${i.sets.length}`}</span></button></h2>`;
   if (!show) return `<section class="panel box ${all ? 'finished' : ''}">${head}</section>`;
   const last = lastSets(i.exId), wt = i.mode === 'weight', time = i.mode === 'time', cardio = i.mode === 'cardio', flat = cardio && FLAT.has(i.anim), next = i.sets.findIndex((s) => !s.done), kind = wt || flat ? '' : cardio ? 'run' : time ? 'solo' : 'nowt';
   const field = (k, key, label, value, hintText = '') => `<input id="${key}${n}-${k}" data-set="${n},${k}" data-k="${key}" inputmode="${key === 'r' ? 'numeric' : 'decimal'}" autocomplete="off" aria-label="${name} set ${k + 1}, ${label}" value="${value}" placeholder="${hintText}">`;
@@ -335,7 +338,7 @@ const act = {
     const w = state.workouts.find((x) => x.id === id);
     if (!w.items.length) return toast('Add an exercise to this workout first.');
     opened.clear(); noting.clear();
-    begin({ type: 'workout', wid: w.id, color: w.color, name: w.name, effort: w.effort, items: w.items.map((i) => { const e = findEx(i.exId); return { ...live(e, { rest: i.rest, target: i.reps, targetW: i.weight, video: i.video, ...(i.note && { note: i.note }) }), sets: Array.from({ length: i.sets }, () => ({ w: null, r: null, done: false })) }; }) }, '#/active');
+    begin({ type: 'workout', wid: w.id, color: w.color, name: w.name, effort: w.effort, items: thisWeek(w.id, w.items).map((i) => { const e = findEx(i.exId); return { ...live(e, { rest: i.rest, target: i.reps, ...(i.low && { low: i.low }), targetW: i.weight, video: i.video, ...(i.note && { note: i.note }) }), sets: Array.from({ length: i.sets }, () => ({ w: null, r: null, done: false })) }; }) }, '#/active');
   },
   tryBuzz() { beep(); toast(navigator.vibrate ? 'Sent a buzz and a beep. Nothing? Check your phone’s vibration and volume.' : 'Sent a beep. This browser can’t make the phone buzz.'); },
   startRun() { const place = state.prefs.place; begin({ type: 'run', wid: 'run', color: 4, name: place ? 'Treadmill run' : 'Run', effort: 'moderate', items: [], ...(place ? { place } : state.prefs.goal && { goal: state.prefs.goal }) }, '#/run'); },
@@ -348,7 +351,7 @@ const act = {
     if (draft.items.length >= 40) return toast('40 exercises is the most.');
     picker({ title: 'Add exercise', done(e) { draft.items.push({ exId: e.id, sets: e.mode === 'cardio' ? 1 : 3, reps: usual(e.mode), rest: usualRest(e.mode), video: '' }); render(); toast(`${e.name} added`); } });
   },
-  choose({ id }) { const done = picked; close(); done?.(findEx(id)); },
+  choose({ id, also }) { const { done, also: l } = picked; close(); done(findEx(id), l[also]); },
   newEx() { exForm(); }, editEx({ id }) { exForm(findEx(id)); },
   delEx({ id }) {
     const used = [...state.workouts, ...edits.unsaved()].filter((w) => w.items.some((i) => i.exId === id));
@@ -366,6 +369,10 @@ const act = {
       const v = C.parseNum(i.mins);
       if (!v || v > 240) return toast(`${findEx(i.exId).name}: Minutes must be from 1 to 240.`);
       i.reps = Math.max(1, Math.round(v * 60)); delete i.mins;
+    }
+    for (const i of draft.items) if (typeof i.reps === 'string') { // "8-12" is a range
+      const m = /^\s*(\d+)\s*(?:-|–|to)\s*(\d+)\s*$/.exec(i.reps);
+      if (m && +m[1] >= 1 && +m[1] < +m[2]) { i.low = +m[1]; i.reps = +m[2]; } else { delete i.low; if (m && +m[1] === +m[2]) i.reps = +m[1]; }
     }
     for (const i of draft.items) for (const [k, t, lo, hi] of [['sets', 'Sets', 1, 20], ['reps', isTimed(findEx(i.exId).mode) ? 'Seconds' : 'Reps', 1, 14400], ['rest', 'Break', 0, 900]]) {
       const v = C.parseNum(i[k]);
@@ -397,14 +404,16 @@ const act = {
     if (x.done && cur >= 0 && i.sets.every((q) => q.done)) document.getElementById('h' + cur).scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' });
   },
   swapEx({ n }) {
-    const { items } = state.active, i = items[n], did = i.sets.some((s) => s.done);
+    const { items, wid } = state.active, i = items[n], did = i.sets.some((s) => s.done), not = (x) => !items.some((y) => y.exId === x.exId);
+    // What the plan offers in its place, or the exercise this one took the place of.
+    const also = [...thisWeek(wid, othersFor(wid, i.exId)), ...(inSaved(i) ? [] : thisWeek(wid, state.workouts.find((w) => w.id === wid)?.items || []).filter((x) => othersFor(wid, x.exId).some((o) => o.exId === i.exId)))].filter(not);
     if (did && items.length >= 40) return toast('40 exercises is the most.');
     picker({
-      title: `Swap ${i.name}`, like: i, has: items.map((x) => x.exId),
+      title: `Swap ${i.name}`, like: i, also, has: items.map((x) => x.exId),
       top: `<p>Just for today. Your saved workout stays the same.${did ? ' The sets you’ve done are kept.' : ''}</p>${items.length > 1 || did ? `<button type="button" class="btn danger" data-act="takeOut" data-n="${n}">${icon('trash')}${did ? 'Skip the sets that are left' : 'Take it out for today'}</button>` : ''}`,
-      done(e) {
+      done(e, x) {
         const same = e.mode === i.mode || !(isTimed(e.mode) || isTimed(i.mode)), a = state.active;
-        const at = C.swapItem(a, +n, live(e, { rest: same ? i.rest : usualRest(e.mode), target: same ? i.target : usual(e.mode) }), e.mode === 'cardio' ? 1 : i.mode === 'cardio' ? 3 : undefined);
+        const at = C.swapItem(a, +n, live(e, x ? { rest: x.rest, target: x.reps, ...(x.low && { low: x.low }), targetW: x.weight ?? null, video: x.video, ...(x.note && { note: x.note }) } : { rest: same ? i.rest : usualRest(e.mode), target: same ? i.target : usual(e.mode), ...(same && i.low && { low: i.low }) }), x ? (did ? undefined : x.sets) : e.mode === 'cardio' ? 1 : i.mode === 'cardio' ? 3 : undefined);
         if (at === +n) noting.delete(at); else { moveCards((k) => (k >= at ? k + 1 : k)); opened.delete(+n); opened.set(at, true); }
         commit(); render(); toast(`Swapped to ${e.name}`);
       },
@@ -552,12 +561,13 @@ function alike(a, b) {
   return all.some((m) => x[m] === 1 && y[m] === 1) ? all.reduce((n, m) => n + Math.min(x[m] || 0, y[m] || 0), 0) / all.reduce((n, m) => n + Math.max(x[m] || 0, y[m] || 0), 0) : 0;
 }
 let picked = null;
-/** Choose an exercise, then done(exercise). `has` are ids that are in there already. With `like`, ones that work the same muscles come first. */
-function picker({ title, top = '', has = [], like, done }) {
-  picked = done;
+/** Choose an exercise, then done(exercise). `has` are ids that are in there already. With `like`, ones that work the same muscles come first. `also` are exercises to offer first, with their own sets and reps: done(exercise, that one). */
+function picker({ title, top = '', has = [], like, also = [], done }) {
+  picked = { done, also };
   const row = (e) => { const no = has.includes(e.id); return `<button type="button" class="pick" data-act="choose" data-id="${e.id}" ${no ? 'disabled' : ''}>${still(e.anim)}<span>${esc(e.name)}<br><span class="soft small">${no ? 'Already in this workout' : muscles(e.anim)}</span></span></button>`; };
   const fit = (e) => alike(like, e) + (like.mode === 'cardio' && e.mode === 'cardio'), near = like ? allEx().filter((e) => e.id !== like.exId && !has.includes(e.id) && alike(like, e)).sort((a, b) => fit(b) - fit(a)) : [];
-  const rows = (q) => (!q.trim() && near.length ? `<h3>Works the same muscles</h3>${near.map(row).join('')}<h3>Everything else</h3>${allEx().filter((e) => !near.includes(e)).map(row).join('')}` : allEx().filter((e) => e.name.toLowerCase().includes(q.trim().toLowerCase())).map(row).join('')) || '<p class="soft">No match. Make it a new exercise instead.</p>';
+  const offer = also.map((x, n) => { const e = findEx(x.exId); return `<button type="button" class="pick" data-act="choose" data-id="${e.id}" data-also="${n}">${still(e.anim)}<span>${esc(e.name)}<br><span class="soft small">${goal(e, x)}${x.note ? `. ${esc(x.note)}` : ''}</span></span></button>`; }).join('');
+  const rows = (q) => (!q.trim() && offer ? `<h3>From your plan</h3>${offer}` : '') + (!q.trim() && near.length ? `<h3>Works the same muscles</h3>${near.map(row).join('')}<h3>Everything else</h3>${allEx().filter((e) => !near.includes(e)).map(row).join('')}` : allEx().filter((e) => e.name.toLowerCase().includes(q.trim().toLowerCase())).map(row).join('')) || '<p class="soft">No match. Make it a new exercise instead.</p>';
   open(`<form class="stack"><div class="head" style="margin:0"><h2>${esc(title)}</h2><button type="button" class="link" data-act="close">Cancel</button></div>${top}<button type="button" class="btn alt" data-act="newEx">Make a new exercise</button><label>Search<input id="q" autocomplete="off"></label><div id="picks">${rows('')}</div></form>`, () => {});
   $('#q').oninput = (e) => { $('#picks').innerHTML = rows(e.target.value); };
 }

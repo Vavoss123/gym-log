@@ -1,10 +1,12 @@
 // Shared by every screen: saved state, dialogs, formatting and the building blocks of the look.
 import { records } from './bests.js';
 import * as C from './calc.js';
-import { demo, EXERCISES, LIB } from './data.js';
+import { demo, EXERCISES, LIB, madeBy } from './data.js';
 import { figure } from './figures.js';
-import { STRETCHES } from './muscles.js';
-import { either, fromKey, keyOf } from './schedule.js';
+import { LEON_WEEKS, leonWeek, phaseAt } from './leon.js';
+import { MOVING, STRETCHES } from './muscles.js';
+import { musicApp } from './music.js';
+import { either, fromKey, keyOf, running, weekOf } from './schedule.js';
 import * as S from './store.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
@@ -88,9 +90,9 @@ export const body = () => ({ ...state.profile, kg: S.latestKg(state) });
 export const wu = () => state.units.weight, du = () => state.units.dist;
 export const RUN = { name: 'Run', color: 4, anim: 'run', says: 'Distance and pace', mins: 45 };
 /** The figure for a whole workout: its first exercise, skipping short cardio and stretches that are there to warm up. */
-export const faceOf = (items, find = findEx) => { const e = items.map((i) => [i, find(i.exId)]).filter(([, x]) => x); return (e.find(([i, x]) => i.reps > 300 || !(x.mode === 'cardio' || STRETCHES.has(x.anim))) || e[0])?.[1].anim || 'squat'; };
+export const faceOf = (items, find = findEx) => { const e = items.map((i) => [i, find(i.exId)]).filter(([, x]) => x); return (e.find(([i, x]) => i.reps > 300 || !(x.mode === 'cardio' || STRETCHES.has(x.anim) || (i.sets === 1 && MOVING.has(x.anim)))) || e[0])?.[1].anim || 'squat'; };
 /** The video for an exercise in a workout: your own link, or else a built-in one. { url, text } or null. */
-export const clipOf = (i) => { const own = S.safeUrl(i.video), d = demo(i.exId); return own ? { url: own, text: 'Watch video' } : d && { url: d.url, text: `Video by ${d.by}` }; };
+export const clipOf = (i) => { const own = S.safeUrl(i.video), d = demo(i.exId); return own ? { url: own, text: madeBy(own) ? `Video by ${madeBy(own)}` : 'Watch video' } : d && { url: d.url, text: `Video by ${d.by}` }; };
 /** Offers a link through the phone's own share menu, or shows it to copy. */
 export async function sendLink({ title, text, url, says }) {
   const local = /^(localhost|127\.|\[::1)/.test(location.hostname);
@@ -99,12 +101,28 @@ export async function sendLink({ title, text, url, says }) {
     try { await navigator.clipboard.writeText(url); close(); toast('Link copied'); } catch { $('#shareUrl').select(); toast('Press and hold the link to copy it.'); }
   });
 }
+/** For plans that change from week to week, the week a workout is in today: { week, focus, how, … } or null. */
+export function weekFor(wid) {
+  if (!/^p-leon-/.test(wid)) return null;
+  for (const r of running(state)) if (r.plan.weeks === LEON_WEEKS && r.plan.days.some((d) => d.wid === wid)) { const week = weekOf(r, today()); if (week) return { ...phaseAt(week), week }; }
+  return null;
+}
+/** A workout's exercises with this week's changes. */
+export const thisWeek = (wid, items) => { const w = weekFor(wid); return w ? leonWeek(items, w.week) : items; };
+const android = /Android/i.test(navigator.userAgent);
+/** A button that opens a playlist in its music app. */
+export const musicBtn = (url, cls = 'link') => { const { name, href } = musicApp(url, android); return `<a class="${cls}" href="${esc(href)}" ${href === url ? 'target="_blank" rel="noopener noreferrer"' : ''}>${icon('music')}${name ? `Play in ${name}` : 'Open playlist'}</a>`; };
+/** The same for a workout or 'run', from the plan it's part of: the one chosen today, then the others you're following. */
+export function musicFor(wid) {
+  const has = (p) => p?.music && p.days.some((d) => d.wid === wid), on = running(state).map((r) => r.plan), p = [state.plans.find((x) => x.id === state.picks[today()]), ...on, ...state.plans].find(has);
+  return p ? musicBtn(p.music) : '';
+}
 /** A planned session is either a workout id or 'run'. Ready-made plans may name workouts not added yet. */
 export function what(wid) {
   if (wid === 'run') return RUN;
   const w = state.workouts.find((x) => x.id === wid) || LIB[wid];
   if (!w) return { name: 'Deleted workout', color: 4, anim: 'squat', says: '', mins: 45 };
-  return { name: w.name, color: w.color, anim: faceOf(w.items), says: about(w), mins: Math.max(30, Math.ceil(guessMs(w) / 900000) * 15) };
+  return { name: w.name, color: w.color, anim: faceOf(w.items), says: about({ ...w, items: thisWeek(wid, w.items) }), mins: Math.max(30, Math.ceil(guessMs(w) / 900000) * 15) };
 }
 /** A planned slot's name: its workout, or "Push, Pull or Legs" while there's a choice to make. */
 export const slotName = (x) => (x.open ? either(x.options.map((o) => what(o.wid).name)) : what(x.wid).name);
@@ -129,10 +147,12 @@ export const whenText = (k, t) => { const n = Math.round((fromKey(k) - fromKey(t
 export const minutes = (sec) => String(Number((sec / 60).toFixed(1)));
 /** Minutes, for cardio: "10 min" or "7:30" */
 export const minText = (sec) => (sec % 60 ? C.clock(sec * 1000) : `${sec / 60} min`);
-export const setText = (s, mode) => (mode === 'cardio' ? [minText(s.r ?? 0), s.d && km(s.d), s.g && `${s.g}% incline`].filter(Boolean).join(', ') : mode === 'time' ? `${s.r ?? 0} s` : s.w ? `${C.fmtWeight(s.w, wu())} × ${s.r ?? 0}` : `${s.r ?? 0} reps`);
+/** Seconds, for holds and runs: "45 s" or "20 min" */
+const secText = (n) => (n >= 120 ? minText(n) : `${n} s`);
+export const setText = (s, mode) => (mode === 'cardio' ? [minText(s.r ?? 0), s.d && km(s.d), s.g && `${s.g}% incline`].filter(Boolean).join(', ') : mode === 'time' ? secText(s.r ?? 0) : s.w ? `${C.fmtWeight(s.w, wu())} × ${s.r ?? 0}` : `${s.r ?? 0} reps`);
 
-/** "4 × 8 at 60 kg" */
-export const goal = (e, i) => (e.mode === 'cardio' ? `${i.sets > 1 ? `${i.sets} × ` : ''}${minText(i.reps)}` : e.mode === 'time' && i.sets === 1 && i.reps >= 60 ? minText(i.reps) : `${i.sets} × ${e.mode === 'time' ? C.clock(i.reps * 1000) : i.reps}${e.mode === 'weight' && i.weight ? ` at ${kg(i.weight)}` : ''}`);
+/** "4 × 8 at 60 kg" or "3 × 8–12" */
+export const goal = (e, i) => (e.mode === 'cardio' ? `${i.sets > 1 ? `${i.sets} × ` : ''}${minText(i.reps)}` : e.mode === 'time' && i.sets === 1 && i.reps >= 60 ? minText(i.reps) : e.mode === 'reps' && i.reps === 1 ? `${i.sets} time${i.sets === 1 ? '' : 's'}` : `${i.sets} × ${i.low ? `${e.mode === 'time' ? C.clock(i.low * 1000) : i.low}–` : ''}${e.mode === 'time' ? C.clock(i.reps * 1000) : i.reps}${e.mode === 'weight' && i.weight ? ` at ${kg(i.weight)}` : ''}`);
 /** "2.5 kg heavier than last time", or '' when there's nothing to compare. */
 export function changeText(now, before, mode) {
   if (mode === 'cardio') {
@@ -149,9 +169,9 @@ export function changeText(now, before, mode) {
 
 // Personal bests, in words
 /** Your best so far at an exercise: "62.5 kg × 8" */
-export const bestText = (b, mode) => (mode === 'cardio' ? (b.d ? km(b.d) : minText(b.r)) : mode === 'time' ? `${b.r} s` : b.w ? `${kg(b.w)} × ${b.wr}` : `${b.r} reps`);
+export const bestText = (b, mode) => (mode === 'cardio' ? (b.d ? km(b.d) : minText(b.r)) : mode === 'time' ? secText(b.r) : b.w ? `${kg(b.w)} × ${b.wr}` : `${b.r} reps`);
 /** A record: "Heaviest yet: 65 kg × 5" */
-export const recordText = (r) => ({ weight: () => `Heaviest yet: ${kg(r.w)} × ${r.r}`, reps: () => `Strongest set yet: ${kg(r.w)} × ${r.r}`, count: () => `Most reps yet: ${r.r}`, time: () => `Longest yet: ${r.r} s`, far: () => `Furthest yet: ${km(r.d)}`, long: () => `Longest yet: ${minText(r.r)}` })[r.kind]();
+export const recordText = (r) => ({ weight: () => `Heaviest yet: ${kg(r.w)} × ${r.r}`, reps: () => `Strongest set yet: ${kg(r.w)} × ${r.r}`, count: () => `Most reps yet: ${r.r}`, time: () => `Longest yet: ${secText(r.r)}`, far: () => `Furthest yet: ${km(r.d)}`, long: () => `Longest yet: ${minText(r.r)}` })[r.kind]();
 /** Keeps "65 kg × 8" on one line. */
 export const tight = (text) => text.replace(/ (?=kg|lb|×)|(?<=×) /g, '\u00a0');
 export const wonLine = (text) => `<p class="won">${icon('cup')}<span>${tight(text)}</span></p>`;
@@ -161,7 +181,7 @@ export const newBests = (n) => `${n} new best${n === 1 ? '' : 's'}`;
 const ICONS = {
   plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', clock: 'M12 7.5V12l3 2M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17', note: 'M6 3.5h12v17H6zM9.5 8.5h5M9.5 12h5M9.5 15.5h3',
   pause: 'M8.5 5v14M15.5 5v14', play: 'M8 5l11 7-11 7z', share: 'M12 15V4M8 7.5L12 3.5l4 4M5 12v8h14v-8', edit: 'M4 20h4L19.5 8.5l-4-4L4 16zM13 7l4 4', copy: 'M9 9h11v11H9zM5.5 15H4V4h11v1.5',
-  lock: 'M6 10.5h12V20H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3M12 14v2.5',
+  music: 'M9 17.5V6l10.5-2.5v11.5M9 17.5a2.7 2.5 0 1 1-5.4 0a2.7 2.5 0 1 1 5.4 0M19.5 15a2.7 2.5 0 1 1-5.4 0a2.7 2.5 0 1 1 5.4 0', lock: 'M6 10.5h12V20H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3M12 14v2.5',
   swap: 'M7.5 4L4 7.5 7.5 11M4 7.5h14M16.5 13l3.5 3.5-3.5 3.5M20 16.5H6', cup: 'M7.5 4h9v5.5a4.5 4.5 0 0 1-9 0zM7.5 5.5h-3V7a3 3 0 0 0 3 3M16.5 5.5h3V7a3 3 0 0 1-3 3M12 14v4.5M8.5 20h7',
   trash: 'M4.5 7h15M9.5 7V4h5v3M6.5 7l1 13h9l1-13', next: 'M9 5l7 7-7 7', back: 'M15 5l-7 7 7 7', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', video: 'M3.5 6.5h11v11h-11zM14.5 11l6-3.5v9l-6-3.5',
 };

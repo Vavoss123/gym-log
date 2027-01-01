@@ -6,7 +6,7 @@ export function encodeWorkout(workout, findEx) {
   const items = workout.items.map((i) => {
     const e = findEx(i.exId);
     const ref = EXERCISES.some((b) => b.id === i.exId) ? i.exId : [e.name, e.anim, e.mode];
-    return [ref, i.sets, i.reps, i.rest, i.video || 0];
+    return [ref, i.sets, i.reps, i.rest, i.video || 0, ...(i.low ? [i.low] : [])];
   });
   const bytes = new TextEncoder().encode(JSON.stringify([1, workout.name, workout.effort, workout.video || 0, items, workout.color]));
   let bin = '';
@@ -24,14 +24,14 @@ export function decodeWorkout(code) {
     const exercises = [], items = [];
     for (const row of d[4].slice(0, 40)) {
       if (!Array.isArray(row)) return null;
-      let [ref, sets, reps, rest, video] = row;
+      let [ref, sets, reps, rest, video, low] = row;
       if (Array.isArray(ref)) {
         const e = cleanExercise({ id: newId(), name: ref[0], anim: ref[1], mode: ref[2] });
         const same = exercises.find((x) => x.name === e.name && x.anim === e.anim && x.mode === e.mode);
         if (!same) exercises.push(e);
         ref = (same || e).id;
       } else if (!EXERCISES.some((b) => b.id === ref)) continue;
-      items.push({ exId: ref, sets, reps, rest, video });
+      items.push({ exId: ref, sets, reps, rest, video, low });
     }
     if (!items.length) return null;
     return { workout: cleanWorkout({ id: newId(), name: d[1], effort: d[2], video: d[3], color: d[5], items }), exercises };

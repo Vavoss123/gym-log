@@ -2,6 +2,7 @@
 import { COLORS, EXERCISES, LIB, MODES, starterWorkouts } from './data.js';
 import { ANIMS } from './figures.js';
 import { EFFORT } from './calc.js';
+import { cleanMusic } from './music.js';
 import { isKey, isTime } from './schedule.js';
 import { isRoute } from './track.js';
 
@@ -42,7 +43,9 @@ export function safeUrl(v) {
   } catch { return ''; }
 }
 export const cleanExercise = (e) => ({ id: id(e.id), name: str(e.name, 60).trim() || 'Exercise', anim: ANIMS.includes(e.anim) ? e.anim : 'squat', mode: pick(e.mode, MODES, 'reps') });
-export const cleanItem = (i) => ({ exId: id(i.exId), sets: int(i.sets, 1, 20, 3), reps: int(i.reps, 1, 14400, 10), rest: int(i.rest, 0, 900, 90), weight: num(i.weight, 0, 2000) || null, video: safeUrl(i.video), ...memo(i.note) });
+/** The low end of a rep range such as 8 to 12. Spread next to its top. */
+const range = (low, top) => (low && num(low, 1, 14400) === low && Math.round(low) < top ? { low: int(low, 1, 14400) } : {});
+export const cleanItem = (i) => ({ exId: id(i.exId), sets: int(i.sets, 1, 20, 3), reps: int(i.reps, 1, 14400, 10), ...range(i.low, int(i.reps, 1, 14400, 10)), rest: int(i.rest, 0, 900, 90), weight: num(i.weight, 0, 2000) || null, video: safeUrl(i.video), ...memo(i.note) });
 /** Workouts saved before colours existed get a steady one from their id. */
 const colorOf = (w) => LIB[w.id]?.color ?? [...String(w.id)].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length;
 export const cleanWorkout = (w) => ({ id: id(w.id), color: int(w.color, 0, COLORS.length - 1, colorOf(w)), name: str(w.name, 60).trim() || 'Workout', effort: pick(w.effort, EFFORT, 'moderate'), video: safeUrl(w.video), ...memo(w.note), items: arr(w.items, 40).map(cleanItem) });
@@ -50,13 +53,13 @@ export const cleanWorkout = (w) => ({ id: id(w.id), color: int(w.color, 0, COLOR
 const cleanPlan = (p, ok) => {
   const days = arr(p.days, 50).filter((d) => ok(d.wid)).map((d) => ({ dow: int(d.dow, 0, 6, 0), time: isTime(d.time) ? d.time : '18:00', wid: d.wid }));
   const weeks = int(p.weeks, 1, 52, 8);
-  return { id: id(p.id), name: str(p.name, 60).trim() || 'My plan', weeks, ...(p.at > 1 && p.at <= weeks && { at: Math.round(p.at) }), days: days.filter((d, n) => days.findIndex((x) => x.dow === d.dow) === n).sort((a, b) => a.dow - b.dow) };
+  return { id: id(p.id), name: str(p.name, 60).trim() || 'My plan', weeks, ...(p.at > 1 && p.at <= weeks && { at: Math.round(p.at) }), ...(cleanMusic(p.music) && { music: cleanMusic(p.music) }), days: days.filter((d, n) => days.findIndex((x) => x.dow === d.dow) === n).sort((a, b) => a.dow - b.dow) };
 };
 function cleanActive(a) {
   if (!a || typeof a !== 'object' || !['workout', 'run'].includes(a.type) || num(a.startedAt, 0, T) === null) return null;
   const cd = a.cd && num(a.cd.endsAt, 0, T) !== null
     ? { kind: a.cd.kind === 'work' ? 'work' : 'break', endsAt: a.cd.endsAt, total: num(a.cd.total, 1000, 1.44e7, 60000), ei: int(a.cd.ei, 0, 99, 0), si: int(a.cd.si, 0, 99, 0) } : null;
-  const items = arr(a.items, 40).map((i) => [i, cleanExercise({ ...i, id: i.exId }), arr(i.sets, 20)]).map(([i, e, sets]) => ({ ...e, exId: e.id, rest: int(i.rest, 0, 900, 90), target: int(i.target, 1, 14400, 10), targetW: num(i.targetW, 0, 2000), video: safeUrl(i.video), ...memo(i.note), sets: (sets.length ? sets : [{}]).map((s) => ({ ...cleanSet(s), done: s.done === true })) }));
+  const items = arr(a.items, 40).map((i) => [i, cleanExercise({ ...i, id: i.exId }), arr(i.sets, 20)]).map(([i, e, sets]) => ({ ...e, exId: e.id, rest: int(i.rest, 0, 900, 90), target: int(i.target, 1, 14400, 10), ...range(i.low, int(i.target, 1, 14400, 10)), targetW: num(i.targetW, 0, 2000), video: safeUrl(i.video), ...memo(i.note), sets: (sets.length ? sets : [{}]).map((s) => ({ ...cleanSet(s), done: s.done === true })) }));
   if (cd?.kind === 'work' && !items[cd.ei]?.sets[cd.si]) return null;
   return { type: a.type, wid: str(a.wid, 40), color: int(a.color, 0, COLORS.length - 1, 4), name: str(a.name, 60), effort: pick(a.effort, EFFORT, 'moderate'), startedAt: a.startedAt, pausedAt: num(a.pausedAt, 0, T), pausedMs: num(a.pausedMs, 0, T, 0), cd, items, ...(a.type === 'run' && (a.place === 'treadmill' ? { place: a.place } : { ...goal(a.goal), ...(a.hit === true && { hit: true }), ...cleanTrack(a.track) })) };
 }
