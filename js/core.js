@@ -1,0 +1,128 @@
+// Shared by every screen: saved state, dialogs, formatting and the building blocks of the look.
+import * as C from './calc.js';
+import { EXERCISES, LIB } from './data.js';
+import { figure } from './figures.js';
+import { either, fromKey, keyOf } from './schedule.js';
+import * as S from './store.js';
+
+export const $ = (s, r = document) => r.querySelector(s);
+export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const dlg = $('#dlg');
+/** Filled in by app.js: render redraws the screen, saved runs after each save. */
+export const hooks = { render() {}, saved() {} };
+
+/** This browser's storage, or a stand-in that forgets everything if it's blocked. */
+export const store = (() => { try { localStorage.getItem(S.KEY); return localStorage; } catch { const m = new Map(); return { blocked: true, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) }; } })();
+const first = S.load(store);
+let saved = store.getItem(S.KEY);
+export let state = first.state;
+export const damaged = first.damaged;
+export const setState = (s) => { state = s; };
+export function commit() {
+  const text = S.save(store, state);
+  if (text) saved = text; else toast('Not saved: this browser’s storage is full or blocked.');
+  hooks.saved();
+}
+/** Picks up what another window of the app has saved. Returns true if there was anything. */
+export function sync() {
+  const now = store.getItem(S.KEY);
+  if (now === saved) return false;
+  saved = now; state = S.load(store).state;
+  return true;
+}
+
+let toastT;
+/** Shown as a popover so it sits above an open dialog. */
+export function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  try { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } catch { /* older browsers show it as a plain box */ }
+  clearTimeout(toastT); toastT = setTimeout(() => { t.textContent = ''; }, 4000);
+}
+let leaving = 0;
+/** True between the tap that changes screen and the new screen, so a double tap counts once. */
+export const moving = () => performance.now() < leaving;
+export const arrived = () => { leaving = 0; };
+/** Opens a screen. `instead` takes the place of this one, so Back doesn't return to something finished. */
+export const go = (h, instead) => { if (location.hash === h) return hooks.render(); leaving = performance.now() + 400; if (instead) location.replace(h); else location.hash = h; };
+
+// Dialogs
+let onForm = null;
+export const submitDialog = (f) => onForm?.(f);
+export function open(html, submit) { onForm = submit; dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; }
+export const close = () => { dlg.close(); dlg.innerHTML = ''; onForm = null; };
+export const buttons = (ok, cls = '') => `<div class="row end"><button type="button" class="btn alt" data-act="close">Cancel</button><button class="btn ${cls}">${ok}</button></div>`;
+export const confirmBox = (title, text, ok, fn, cls = 'danger') => open(`<form class="stack"><h2>${esc(title)}</h2><p>${esc(text)}</p>${buttons(ok, cls)}</form>`, () => { close(); fn(); });
+
+// Looking things up
+export const findEx = (id) => EXERCISES.find((e) => e.id === id) || state.exercises.find((e) => e.id === id);
+export const body = () => ({ ...state.profile, kg: S.latestKg(state) });
+export const wu = () => state.units.weight, du = () => state.units.dist;
+export const RUN = { name: 'Run', color: 4, anim: 'run', says: 'Distance and pace', mins: 45 };
+/** A planned session is either a workout id or 'run'. Ready-made plans may name workouts not added yet. */
+export function what(wid) {
+  if (wid === 'run') return RUN;
+  const w = state.workouts.find((x) => x.id === wid) || LIB[wid];
+  if (!w) return { name: 'Deleted workout', color: 4, anim: 'squat', says: '', mins: 45 };
+  return { name: w.name, color: w.color, anim: findEx(w.items[0]?.exId)?.anim || 'squat', says: about(w), mins: Math.max(30, Math.ceil(guessMs(w) / 900000) * 15) };
+}
+/** A planned slot's name: its workout, or "Push, Pull or Legs" while there's a choice to make. */
+export const slotName = (x) => (x.open ? either(x.options.map((o) => what(o.wid).name)) : what(x.wid).name);
+/** Modes whose reps are really seconds. */
+export const isTimed = (mode) => mode === 'time' || mode === 'cardio';
+/** Rough length: 4 seconds a rep plus breaks. */
+export const guessMs = (w) => w.items.reduce((t, i) => t + i.sets * ((isTimed(findEx(i.exId).mode) ? i.reps : i.reps * 4) + i.rest), 0) * 1000;
+export const about = (w) => `${w.items.length} exercise${w.items.length === 1 ? '' : 's'}, about ${Math.max(1, Math.round(guessMs(w) / 60000))} min`;
+export const guessKcal = (w) => C.calories(body(), C.EFFORT[w.effort].met, guessMs(w));
+
+// Formatting
+export const kg = (n) => `${C.fmtWeight(n, wu())} ${wu()}`;
+export const km = (m) => `${C.fmtDist(m, du())} ${du()}`;
+export const paceText = (s) => `${C.clock(Math.round(s) * 1000)} /${du()}`;
+export const dateText = (t) => new Date(t).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+export const today = () => keyOf(new Date());
+export const dateMs = (v) => (!v || v === today() ? Date.now() : fromKey(v, '12:00').getTime());
+export const keyText = (k, o = { weekday: 'long', day: 'numeric', month: 'long' }) => fromKey(k).toLocaleDateString(undefined, o);
+export const timeText = (t) => fromKey('2000-01-01', t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+export const whenText = (k, t) => { const n = Math.round((fromKey(k) - fromKey(today())) / 86400000); return `${n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : keyText(k, n < 7 ? { weekday: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' })} at ${timeText(t)}`; };
+/** Minutes, for cardio: "10 min" or "7:30" */
+export const minText = (sec) => (sec % 60 ? C.clock(sec * 1000) : `${sec / 60} min`);
+export const setText = (s, mode) => (mode === 'cardio' ? [minText(s.r ?? 0), s.d && km(s.d), s.g && `${s.g}% incline`].filter(Boolean).join(', ') : mode === 'time' ? `${s.r ?? 0} s` : s.w ? `${C.fmtWeight(s.w, wu())} × ${s.r ?? 0}` : `${s.r ?? 0} reps`);
+
+/** "4 × 8 at 60 kg" */
+export const goal = (e, i) => (e.mode === 'cardio' ? `${i.sets > 1 ? `${i.sets} × ` : ''}${minText(i.reps)}` : `${i.sets} × ${e.mode === 'time' ? C.clock(i.reps * 1000) : i.reps}${e.mode === 'weight' && i.weight ? ` at ${kg(i.weight)}` : ''}`);
+/** "2.5 kg heavier than last time", or '' when there's nothing to compare. */
+export function changeText(now, before, mode) {
+  if (mode === 'cardio') {
+    const a = C.cardio(now), b = C.cardio(before), far = a.d && b.d ? a.d - b.d : 0, t = a.r - b.r;
+    if (Math.abs(far) >= 10) return `${km(Math.abs(far))} ${far > 0 ? 'further' : 'less'} than last time`;
+    return Math.abs(t) < 1 ? 'Same as last time' : `${C.clock(Math.abs(t) * 1000)} ${t > 0 ? 'longer' : 'shorter'} than last time`;
+  }
+  const d = C.change(now, before);
+  if (!d) return '';
+  if (d.w) return `${kg(Math.abs(d.w))} ${d.w > 0 ? 'heavier' : 'lighter'} than last time`;
+  const unit = mode === 'time' ? 'second' : 'rep', n = Math.abs(d.r);
+  return n ? `${n} ${unit}${n === 1 ? '' : 's'} ${d.r > 0 ? 'more' : 'fewer'} than last time` : 'Same as last time';
+}
+
+// Look
+const ICONS = {
+  plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', clock: 'M12 7.5V12l3 2M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17', note: 'M6 3.5h12v17H6zM9.5 8.5h5M9.5 12h5M9.5 15.5h3',
+  pause: 'M8.5 5v14M15.5 5v14', play: 'M8 5l11 7-11 7z', share: 'M12 15V4M8 7.5L12 3.5l4 4M5 12v8h14v-8', edit: 'M4 20h4L19.5 8.5l-4-4L4 16zM13 7l4 4', copy: 'M9 9h11v11H9zM5.5 15H4V4h11v1.5',
+  trash: 'M4.5 7h15M9.5 7V4h5v3M6.5 7l1 13h9l1-13', next: 'M9 5l7 7-7 7', back: 'M15 5l-7 7 7 7', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', video: 'M3.5 6.5h11v11h-11zM14.5 11l6-3.5v9l-6-3.5',
+};
+export const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
+/** A note as it was written, line breaks kept. */
+export const said = (note, when = '') => (note ? `<p class="said">${esc(note)}${when ? `<span class="soft small">${when}</span>` : ''}</p>` : '');
+/** A box that saves while you type. `key` says what the note belongs to; see saveNote in app.js. */
+export const noteBox = (key, label, value, hint = '') => `<label>${label}<textarea id="note-${esc(key)}" data-note="${esc(key)}" rows="2" maxlength="1000" placeholder="${hint}">${esc(value)}</textarea></label>`;
+export const calm = matchMedia('(prefers-reduced-motion: reduce)');
+export const fig = (a) => figure(a, { still: calm.matches });
+export const still = (a, at = 0.5) => figure(a, { still: true, at });
+/** The colour block with a figure. `more` sits above the link that covers the poster. */
+export const poster = ({ color, name, says = '', anim, href, tag = 'h2', cls = '', more = '', top = '', moves = false }) => `<div class="poster c${color} ${cls}">${moves ? fig(anim) : still(anim, 0.7)}<div class="words">${top}<${tag}${name.length > 14 ? ' class="long"' : ''}>${href ? `<a href="${href}">${esc(name)}</a>` : esc(name)}</${tag}>${says ? `<p>${esc(says)}</p>` : ''}</div>${more}</div>`;
+export const PLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
+export const playBtn = (wid, name) => `<button class="play" data-act="begin" data-wid="${wid}" aria-label="Start ${esc(name)}">${PLAY}</button>`;
+export const train = (cur) => `<div class="seg">${[['workouts', 'Workouts'], ['plans', 'Plans'], ['run', 'Runs']].map(([k, t]) => `<a href="#/${k}" ${k === cur ? 'aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
+export const gone = (t) => `<div class="stack"><h1>Nothing to show</h1><p>${t}</p><a class="btn" href="#/today">Go to Today</a></div>`;
+export const needStats = () => (C.restingPerDay(body()) ? '' : '<p class="note">Add your height and weight to see calorie estimates. <a href="#/you">Add them</a></p>');

@@ -37,3 +37,40 @@ test('durations', () => {
   assert.equal(c.parseDuration('x'), null); assert.equal(c.parseDuration('0'), null);
   assert.equal(c.clock(3905000), '1:05:05'); assert.equal(c.clock(59100, true), '1:00');
 });
+
+test('progress against last time: weight first, then reps', () => {
+  const s = (w, r) => ({ w, r });
+  assert.deepEqual(c.change([s(60, 8), s(62.5, 6)], [s(60, 8)]), { w: 2.5, r: 0 });
+  assert.deepEqual(c.change([s(60, 10), s(60, 7)], [s(60, 8)]), { w: 0, r: 2 });
+  assert.deepEqual(c.change([s(null, 12)], [s(null, 15)]), { w: 0, r: -3 });
+  assert.equal(c.change([s(60, 8)], []), null);
+});
+
+test('a break typed as minutes and seconds', () => {
+  assert.equal(c.breakSec('1', '30'), 90); assert.equal(c.breakSec('', '45'), 45); assert.equal(c.breakSec('2', ''), 120); assert.equal(c.breakSec('0', '90'), 90);
+  assert.equal(c.breakSec('0', '0'), 0); assert.equal(c.breakSec('15', '0'), 900);
+  for (const [m, s] of [['', ''], ['15', '1'], ['x', '30'], ['1', '-5']]) assert.equal(c.breakSec(m, s), null, `${m}:${s}`);
+});
+test('changing a break moves the one counting down for that exercise', () => {
+  const run = (cd, more = {}) => ({ startedAt: 0, pausedAt: null, pausedMs: 0, items: [{ rest: 90 }, { rest: 60 }], cd: { kind: 'break', endsAt: 90000, total: 90000, ei: 0, ...cd }, ...more });
+  let a = run(); c.setBreaks(a, [0], 120, 30000);
+  assert.deepEqual([a.items[0].rest, a.items[1].rest, a.cd.endsAt, a.cd.total], [120, 60, 120000, 120000]);
+  a = run(); c.setBreaks(a, [0], 15, 30000); assert.equal(a.cd, null, 'already rested longer than that');
+  a = run(); c.setBreaks(a, [0, 1], 0, 30000); assert.equal(a.cd, null); assert.deepEqual(a.items, [{ rest: 0 }, { rest: 0 }]);
+  a = run(); c.setBreaks(a, [1], 0, 30000); assert.equal(a.cd.endsAt, 90000, 'another exercise’s break is left alone');
+  a = run({ kind: 'work' }); c.setBreaks(a, [0], 0, 30000); assert.equal(a.cd.kind, 'work', 'a timed set keeps going');
+  a = run({}, { pausedAt: 10000 }); c.setBreaks(a, [0], 30, 999999); assert.equal(c.remaining(a, 999999), 20000, 'paused time doesn’t count');
+  a = run(null); a.cd = null; c.setBreaks(a, [0], 30, 0); assert.equal(a.items[0].rest, 30);
+});
+test('treadmill incline costs more energy, walking or running', () => {
+  near(c.runMet(10000, 3600000, 1), 10.95); near(c.runMet(5000, 3600000, 10), 7.67); assert.equal(c.runMet(10000, 3600000), c.runMet(10000, 3600000, 0));
+});
+test('cardio totals and history add up every set', () => {
+  const sets = [{ w: null, r: 600, d: 1500, g: 2 }, { w: null, r: 300 }];
+  assert.deepEqual(c.cardio(sets), { r: 900, d: 1500 });
+  assert.deepEqual(c.liftSeries([{ t: 1, items: [{ exId: 'treadmill', sets }] }], 'treadmill').map((x) => [x.time, x.dist]), [[900, 1500]]);
+});
+test('odd ways of typing numbers and times', () => {
+  for (const [v, want] of [['62,5', 62.5], ['.5', 0.5], ['5.', 5], ['1e3', null], ['0x10', null], ['-1', null], ['62kg', null], ['', null]]) assert.equal(c.parseNum(v), want, v);
+  for (const [v, want] of [['25.30', 1530e3], ['25,30', 1530e3], ['7.5', 450e3], ['25', 1500e3], ['1:05:00', 3900e3], ['-5', null], ['1:2:3:4', null]]) assert.equal(c.parseDuration(v), want, v);
+});

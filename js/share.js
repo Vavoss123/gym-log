@@ -8,7 +8,7 @@ export function encodeWorkout(workout, findEx) {
     const ref = EXERCISES.some((b) => b.id === i.exId) ? i.exId : [e.name, e.anim, e.mode];
     return [ref, i.sets, i.reps, i.rest, i.video || 0];
   });
-  const bytes = new TextEncoder().encode(JSON.stringify([1, workout.name, workout.effort, workout.video || 0, items]));
+  const bytes = new TextEncoder().encode(JSON.stringify([1, workout.name, workout.effort, workout.video || 0, items, workout.color]));
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
@@ -34,7 +34,7 @@ export function decodeWorkout(code) {
       items.push({ exId: ref, sets, reps, rest, video });
     }
     if (!items.length) return null;
-    return { workout: cleanWorkout({ id: newId(), name: d[1], effort: d[2], video: d[3], items }), exercises };
+    return { workout: cleanWorkout({ id: newId(), name: d[1], effort: d[2], video: d[3], color: d[5], items }), exercises };
   } catch { return null; }
 }
 /** Finds the code in a pasted link or message. */

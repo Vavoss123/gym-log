@@ -16,11 +16,11 @@ export function calories(body, met, ms) {
   const r = restingPerDay(body);
   return r === null ? null : (met * r * Math.max(0, ms)) / 86400000;
 }
-/** Energy cost of covering `m` metres in `ms`, flat ground (ACSM equations). */
-export function runMet(m, ms) {
+/** Energy cost of covering `m` metres in `ms`, with the treadmill's incline in percent (ACSM equations). */
+export function runMet(m, ms, incline = 0) {
   if (!m || !ms) return 8;
-  const v = m / (ms / 60000);
-  const vo2 = (v < 120 ? 0.1 : 0.2) * v + 3.5;
+  const v = m / (ms / 60000), walk = v < 120;
+  const vo2 = (walk ? 0.1 : 0.2) * v + (walk ? 1.8 : 0.9) * v * (incline / 100) + 3.5;
   return Math.min(23, vo2 / 3.5);
 }
 
@@ -36,8 +36,30 @@ export function resume(a, now) {
   a.pausedAt = null;
 }
 
+/** Changes the break after each set for some exercises of a running workout, and the break counting down if it belongs to one of them. */
+export function setBreaks(a, which, sec, now) {
+  const cd = a.cd, hit = cd?.kind === 'break' && which.includes(cd.ei), by = hit ? (sec - a.items[cd.ei].rest) * 1000 : 0;
+  for (const n of which) a.items[n].rest = sec;
+  if (!hit) return;
+  cd.endsAt += by; cd.total = Math.max(1000, cd.total + by);
+  if (!sec || remaining(a, now) <= 0) a.cd = null;
+}
+
 /** Epley estimate. */
 export const oneRepMax = (w, r) => (!w || !r ? 0 : r === 1 ? w : w * (1 + r / 30));
+
+/** Heaviest set, then most reps. */
+export const bestSet = (sets) => sets.reduce((a, b) => (!a || (b.w || 0) > (a.w || 0) || ((b.w || 0) === (a.w || 0) && (b.r || 0) > (a.r || 0)) ? b : a), null);
+/** How today's best set compares with last time's: { w, r } differences. Reps only count at the same weight. */
+export function change(now, before) {
+  const a = bestSet(now), b = bestSet(before);
+  if (!a || !b) return null;
+  const w = (a.w || 0) - (b.w || 0);
+  return Math.abs(w) > 0.01 ? { w, r: 0 } : { w: 0, r: (a.r || 0) - (b.r || 0) };
+}
+
+/** Total seconds and metres over some cardio sets. */
+export const cardio = (sets) => sets.reduce((a, s) => ({ r: a.r + (s.r || 0), d: a.d + (s.d || 0) }), { r: 0, d: 0 });
 
 /** One point per session for an exercise. */
 export function liftSeries(sessions, exId) {
@@ -45,11 +67,13 @@ export function liftSeries(sessions, exId) {
   for (const s of sessions) {
     const sets = s.items.filter((i) => i.exId === exId).flatMap((i) => i.sets);
     if (!sets.length) continue;
+    const all = cardio(sets);
     out.push({
       t: s.t,
       weight: Math.max(0, ...sets.map((x) => x.w || 0)),
       e1rm: Math.max(0, ...sets.map((x) => oneRepMax(x.w, x.r))),
       reps: Math.max(0, ...sets.map((x) => x.r || 0)),
+      time: all.r, dist: all.d,
     });
   }
   return out.sort((a, b) => a.t - b.t);
@@ -57,16 +81,19 @@ export function liftSeries(sessions, exId) {
 
 export function parseNum(s) {
   const t = String(s ?? '').trim().replace(',', '.');
-  if (!t) return null;
-  const n = Number(t);
-  return Number.isFinite(n) && n >= 0 ? n : null;
+  return /^(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : null;
 }
-/** "25", "25:30" or "1:05:00" to ms. A bare number is minutes. */
+/** "25", "25:30", "25.30" or "1:05:00" to ms. A bare number is minutes. */
 export function parseDuration(s) {
-  const parts = String(s ?? '').trim().split(':').map(parseNum);
+  const parts = String(s ?? '').trim().replace(/^(\d+)[.,]([0-5]\d)$/, '$1:$2').split(':').map(parseNum);
   if (!parts.length || parts.length > 3 || parts.includes(null)) return null;
   const sec = parts.length === 1 ? parts[0] * 60 : parts.reduce((a, b) => a * 60 + b, 0);
   return sec > 0 ? Math.round(sec * 1000) : null;
+}
+/** Typed minutes and seconds to seconds. 0 means no break. Null if it isn't a time of up to 15 minutes. */
+export function breakSec(min, sec) {
+  const [m, s] = [min, sec].map((v) => (String(v ?? '').trim() ? parseNum(v) : 0)), t = m * 60 + s;
+  return m === null || s === null || t > 900 || !(String(min ?? '') + String(sec ?? '')).trim() ? null : Math.round(t);
 }
 const trim = (n, d) => String(Number(n.toFixed(d)));
 export const toWeight = (kg, u) => (u === 'lb' ? kg / LB : kg);

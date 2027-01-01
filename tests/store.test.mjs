@@ -18,7 +18,7 @@ test('damaged data is set aside', () => {
 });
 test('an active workout with a running break survives a reload', () => {
   const s = sanitizeState({});
-  s.active = { type: 'workout', name: 'Push', effort: 'hard', startedAt: 1000, pausedAt: null, pausedMs: 5, cd: { kind: 'break', endsAt: 9000, total: 60000, ei: 0, si: 0 }, items: [{ exId: 'bench', id: 'bench', name: 'Bench press', anim: 'bench', mode: 'weight', rest: 60, target: 8, video: '', sets: [{ w: 60, r: 8, done: true }, { w: null, r: null, done: false }] }] };
+  s.active = { type: 'workout', wid: 's-push', color: 0, name: 'Push', effort: 'hard', startedAt: 1000, pausedAt: null, pausedMs: 5, cd: { kind: 'break', endsAt: 9000, total: 60000, ei: 0, si: 0 }, items: [{ exId: 'bench', id: 'bench', name: 'Bench press', anim: 'bench', mode: 'weight', rest: 60, target: 8, targetW: 62.5, video: '', sets: [{ w: 60, r: 8, done: true }, { w: null, r: null, done: false }] }] };
   const m = mem(); save(m, s);
   assert.deepEqual(load(m).state.active, s.active);
 });
@@ -39,4 +39,40 @@ test('every figure stays in frame and above the floor', () => {
     assert.ok(!figure(a, { still: true }).includes('<animate'));
     for (const k of [0, 0.25, 0.5, 0.75, 1]) for (const [n, [x, y]] of Object.entries(joints(a, k))) assert.ok(x > 8 && x < 112 && y > -9 && y < 95, `${a} ${n} at ${k}: ${x.toFixed(1)},${y.toFixed(1)}`);
   }
+});
+
+test('data saved by the first version keeps working', () => {
+  const old = { workouts: [{ id: 's-legs', name: 'Legs', effort: 'hard', video: '', items: [{ exId: 'squat', sets: 4, reps: 6, rest: 180, video: '' }] }], sessions: [{ id: 'a', t: 5, name: 'Legs', ms: 1, kcal: 1, items: [] }] };
+  const s = sanitizeState(old);
+  assert.equal(s.workouts[0].color, 2); assert.deepEqual([s.plans, s.running, s.picks, s.skips, s.extras], [[], [], {}, [], []]);
+  assert.equal(s.sessions.length, 1); assert.deepEqual(s.prefs, { notify: false, lead: 60 });
+});
+test('plans drop sessions whose workout is gone and bad values', () => {
+  const s = sanitizeState({ plans: [{ id: 'p', name: '', weeks: 999, days: [{ dow: 2, wid: 's-push', time: '25:00' }, { dow: 2, wid: 'run', time: '07:30' }, { dow: 0, wid: 'run', time: '07:30' }, { dow: 1, wid: 'gone', time: '07:30' }] }], schedule: { planId: 'p', start: '2027-02-31' }, skips: ['x', '2027-01-04'], extras: [{ date: '2027-01-04', time: '9', wid: 'run' }] });
+  assert.deepEqual(s.plans[0], { id: 'p', name: 'My plan', weeks: 52, days: [{ dow: 0, time: '07:30', wid: 'run' }, { dow: 2, time: '18:00', wid: 's-push' }] });
+  assert.deepEqual(s.running, []); assert.deepEqual(s.skips, ['2027-01-04']); assert.equal(s.extras.length, 0);
+});
+test('notes and treadmill details survive a reload, tidied', () => {
+  const s = sanitizeState({
+    workouts: [{ id: 'w', name: 'A', note: '  Warm up first\nthen go ', items: [{ exId: 'treadmill', sets: 1, reps: 5400, rest: 0, note: 'Fan on' }, { exId: 'bench', sets: 3, reps: 8, rest: 60, note: '   ' }] }],
+    sessions: [{ id: 's', t: 5, name: 'A', note: 'x'.repeat(5000), items: [{ exId: 'treadmill', name: 'Treadmill run', mode: 'cardio', sets: [{ w: null, r: 600, d: 1500, g: 2.5 }, { w: null, r: 60, d: 'far', g: 900 }] }] }],
+    runs: [{ id: 'r', t: 5, ms: 1000, m: 100, place: 'treadmill', incline: 99, note: 'Easy' }, { id: 'q', t: 5, ms: 1000, m: 100, place: 'moon', incline: 3, note: 7 }],
+    prefs: { place: 'treadmill' },
+  });
+  assert.equal(s.workouts[0].note, 'Warm up first\nthen go'); assert.equal(s.workouts[0].items[0].note, 'Fan on'); assert.equal(s.workouts[0].items[0].reps, 5400); assert.ok(!('note' in s.workouts[0].items[1]));
+  assert.equal(s.sessions[0].note.length, 1000); assert.deepEqual(s.sessions[0].items[0].sets, [{ w: null, r: 600, d: 1500, g: 2.5 }, { w: null, r: 60, g: 40 }]);
+  assert.deepEqual(s.runs, [{ id: 'r', t: 5, ms: 1000, m: 100, kcal: null, place: 'treadmill', incline: 40, note: 'Easy' }, { id: 'q', t: 5, ms: 1000, m: 100, kcal: null }]);
+  assert.equal(s.prefs.place, 'treadmill'); assert.deepEqual(sanitizeState(JSON.parse(JSON.stringify(s))), s);
+});
+test('a single running plan from older data carries on; running plans and choices are tidied', () => {
+  const day = [{ dow: 0, time: '18:00', wid: 'run' }], plans = [{ id: 'a', name: 'A', weeks: 4, days: day }, { id: 'b', name: 'B', weeks: 4, days: day }];
+  const old = sanitizeState({ plans, schedule: { planId: 'a', start: '2027-01-04', from: '2027-01-11' } });
+  assert.deepEqual(old.running, [{ planId: 'a', start: '2027-01-04', from: '2027-01-11' }]); assert.equal('schedule' in old, false);
+  const s = sanitizeState({ plans, running: [{ planId: 'a', start: '2027-01-04' }, { planId: 'a', start: '2027-02-01' }, { planId: 'gone', start: '2027-01-04' }, { planId: 'b', start: 'soon' }], picks: { '2027-01-04': 'a', '2027-01-11': 'b', nonsense: 'a' } });
+  assert.deepEqual(s.running, [{ planId: 'a', start: '2027-01-04' }]); assert.deepEqual(s.picks, { '2027-01-04': 'a' });
+  assert.deepEqual(sanitizeState({ plans, running: 'x', picks: 7 }).running, []);
+});
+test('broken runs and workouts in progress from a file are repaired or left out', () => {
+  const s = sanitizeState({ runs: [{ t: 1, ms: '5', m: 5 }, { t: 1, ms: 1000, m: 5 }], active: { type: 'workout', startedAt: 1, items: [{ exId: 'no good!', sets: [] }] } });
+  assert.equal(s.runs.length, 1); assert.equal(s.active.items[0].id, s.active.items[0].exId); assert.equal(s.active.items[0].sets.length, 1);
 });
