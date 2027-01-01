@@ -9,7 +9,7 @@ On iPhone, open it in Safari, then Share > Add to Home Screen.
 
 ## What it does
 
-- **Plans:** start a ready-made plan or build your own. Pick the days, times and length, and set the sets, reps and weight for every exercise. Run several plans at once and choose between their workouts on the days they share. Switch whenever you like: the old plan is saved with your place in it. Ready-made plans have their own link, such as [Toning and fitness](https://vavoss123.github.io/gym-log/#/plan/tpl-toning) and the 12-week [Leon Kennedy](https://vavoss123.github.io/gym-log/#/plan/tpl-leon) plan, which has a [home version](https://vavoss123.github.io/gym-log/#/plan/tpl-leon-home) and changes your sets and runs as the weeks go by.
+- **Plans:** start a ready-made plan or build your own. Pick the days, times and length, and set the sets, reps and weight for every exercise. Run several plans at once and choose between their workouts on the days they share. Switch whenever you like: the old plan is saved with your place in it. Every ready-made plan has its own link, and some open only from it.
 - **Playlists:** add a Spotify, YouTube Music or other playlist link to a plan and open it from the plan or during a workout. The link stays on your phone.
 - **Workouts:** total timer, a break timer you can set to any length, skip or turn off, moving figures that show the muscles working, and a how-to video on YouTube for many exercises. Add your own link to use that instead.
 - **Lock:** tap the padlock during a workout or run and the screen ignores taps until you slide it across.

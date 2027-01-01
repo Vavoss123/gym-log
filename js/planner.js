@@ -20,7 +20,7 @@ const copyOf = (t) => state.plans.find((p) => isCopy(p, t));
 const isCopy = (p, t) => p.name === t.name && p.weeks === t.weeks && p.days.length === t.days.length && p.days.every((d, i) => d.dow === t.days[i].dow && d.wid === t.days[i].wid);
 /** The ready-made plan with training notes that this one is, or came from. */
 const guideOf = (p) => PLANS.find((t) => t.notes && p.weeks === t.weeks && p.days.some((d) => t.days.some((x) => x.wid === d.wid)));
-const unused = () => PLANS.filter((t) => !copyOf(t));
+const unused = () => PLANS.filter((t) => !t.linkOnly && !copyOf(t));
 const perWeek = (p) => `${p.days.length} day${p.days.length === 1 ? '' : 's'} a week for ${p.weeks} week${p.weeks === 1 ? '' : 's'}`;
 /** One coloured band per training day, so the shape of the week shows at a glance. */
 const bands = (p) => `<div class="bands" aria-hidden="true">${p.days.map((d) => { const w = what(d.wid); return `<div class="c${w.color}"><b>${SHORT[d.dow]}</b>${still(w.anim, 0.7)}</div>`; }).join('')}</div>`;
@@ -278,7 +278,7 @@ export const planActs = {
     P.savePlan(state, p, today()); edits.drop(p.id); commit(); go('#/plan/' + p.id, true); toast('Plan saved');
   },
   dropPlanDraft() { const { id } = draft; edits.drop(id); go(planById(id) ? '#/plan/' + id : '#/plans', true); },
-  delPlan({ id }) { confirmBox('Delete this plan?', 'The workouts in it are kept.', 'Delete', () => { state.plans = state.plans.filter((p) => p.id !== id); edits.drop(id); commit(); go('#/plans', true); }); },
+  delPlan({ id }) { confirmBox('Delete this plan?', `The workouts in it are kept.${PLANS.some((t) => t.linkOnly && isCopy(planById(id), t)) ? ' To get the plan back, you’ll need its link.' : ''}`, 'Delete', () => { state.plans = state.plans.filter((p) => p.id !== id); edits.drop(id); commit(); go('#/plans', true); }); },
   stopPlan({ id }) { confirmBox(`Stop “${planById(id).name}”?`, `It moves to your saved plans with your place in it, so you can carry on later. Its coming gym days leave the calendar here${state.running.length > 1 ? ', and your other plans carry on' : ''}. Your history is kept.`, 'Stop and save', () => { P.leavePlan(state, id, today()); commit(); go('#/plans'); toast(`Plan stopped and saved.${state.calendar ? ' Remember to delete its events from your phone’s calendar.' : ''}`); }); },
   /** `instead` is the running plan it was opened from, when switching. */
   startPlan({ id, instead = '' }) {

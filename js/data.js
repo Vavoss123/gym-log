@@ -93,11 +93,12 @@ export const othersFor = (wid, exId) => (OTHER.get(wid) || []).filter(([x]) => x
 export const LIB = Object.assign(Object.create(null), Object.fromEntries(all.map((x) => [x.id, x])));
 export const starterWorkouts = () => structuredClone(all.slice(0, 6));
 
+/** A plan with `linkOnly` isn't listed in the app. It opens from its link, and is listed once it's yours. */
 const plan = (id, name, weeks, about, days, more) => ({ id, name, weeks, about, days: days.map(([dow, wid]) => ({ dow, wid, time: '18:00' })), ...more });
 export const PLANS = [
-  plan('tpl-toning', 'Toning and fitness', 8, 'For beginners. About an hour each day, with a how-to video for every exercise. Saturday is optional.', [[0, 'p-tone-legs'], [2, 'p-tone-cardio'], [4, 'p-tone-upper'], [5, 'p-tone-full']]),
-  plan('tpl-leon', 'Leon Kennedy', LEON_WEEKS, 'Inspired by the Resident Evil character. Monday to Friday at the gym, up to 2 hours a day, with a how-to video for every exercise.', LEON_DAYS.map(([id], dow) => [dow, id]), { notes: LEON_NOTES, other: ['tpl-leon-home', 'No gym? Do it at home'] }),
-  plan('tpl-leon-home', 'Leon Kennedy at home', LEON_WEEKS, 'Inspired by the Resident Evil character. Monday to Friday with no equipment, up to 2 hours a day, with a how-to video for every exercise.', LEON_DAYS.map(([id], dow) => [dow, id + '-home']), { notes: LEON_NOTES, other: ['tpl-leon', 'Going to a gym? See the gym version'] }),
+  plan('tpl-toning', 'Toning and fitness', 8, 'For beginners. About an hour each day, with a how-to video for every exercise. Saturday is optional.', [[0, 'p-tone-legs'], [2, 'p-tone-cardio'], [4, 'p-tone-upper'], [5, 'p-tone-full']], { linkOnly: true }),
+  plan('tpl-leon', 'Leon Kennedy', LEON_WEEKS, 'Inspired by the Resident Evil character. Monday to Friday at the gym, up to 2 hours a day, with a how-to video for every exercise.', LEON_DAYS.map(([id], dow) => [dow, id]), { linkOnly: true, notes: LEON_NOTES, other: ['tpl-leon-home', 'No gym? Do it at home'] }),
+  plan('tpl-leon-home', 'Leon Kennedy at home', LEON_WEEKS, 'Inspired by the Resident Evil character. Monday to Friday with no equipment, up to 2 hours a day, with a how-to video for every exercise.', LEON_DAYS.map(([id], dow) => [dow, id + '-home']), { linkOnly: true, notes: LEON_NOTES, other: ['tpl-leon', 'Going to a gym? See the gym version'] }),
   plan('tpl-ppl', 'Push pull legs', 8, 'The classic gym split. Each muscle group gets its own day.', [[0, 's-push'], [2, 's-pull'], [4, 's-legs']]),
   plan('tpl-strong', 'First strength plan', 8, 'Two full-body workouts taking turns. A good place to start with a barbell.', [[0, 'p-full-a'], [2, 'p-full-b'], [4, 'p-full-a']]),
   plan('tpl-split', 'Upper lower', 8, 'Four days a week, with everything trained twice.', [[0, 'p-upper'], [1, 'p-lower'], [3, 'p-upper'], [4, 'p-lower']]),

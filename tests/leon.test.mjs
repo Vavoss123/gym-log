@@ -16,6 +16,10 @@ test('both versions have five days, and a video for everything but walking', () 
   }
   assert.equal(new Set(EXERCISES.map((e) => e.id)).size, EXERCISES.length);
 });
+test('the plans made from a guide are link only, and the others are listed', () => {
+  assert.deepEqual(PLANS.filter((p) => p.linkOnly).map((p) => p.id), ['tpl-toning', 'tpl-leon', 'tpl-leon-home']);
+  assert.ok(PLANS.some((p) => !p.linkOnly));
+});
 test('the weeks follow on from each other', () => {
   for (let w = 1; w <= LEON_WEEKS; w++) assert.equal(PHASES.filter((p) => w >= p.from && w <= p.to).length, 1, String(w));
   assert.equal(phaseAt(0), null); assert.equal(phaseAt(13), null);
