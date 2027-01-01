@@ -1,0 +1,1 @@
+{"type":"module","private":true,"name":"gym-app","scripts":{"start":"node tools/serve.mjs","test":"node --test"}}
