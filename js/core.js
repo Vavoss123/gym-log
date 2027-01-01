@@ -1,4 +1,5 @@
 // Shared by every screen: saved state, dialogs, formatting and the building blocks of the look.
+import { records } from './bests.js';
 import * as C from './calc.js';
 import { EXERCISES, LIB } from './data.js';
 import { figure } from './figures.js';
@@ -8,8 +9,8 @@ import * as S from './store.js';
 export const $ = (s, r = document) => r.querySelector(s);
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 export const dlg = $('#dlg');
-/** Filled in by app.js: render redraws the screen, saved runs after each save. */
-export const hooks = { render() {}, saved() {} };
+/** Filled in by app.js: render redraws the screen, saved runs after each save, pick opens the exercise list. */
+export const hooks = { render() {}, saved() {}, pick() {}, reached() {} };
 
 /** This browser's storage, or a stand-in that forgets everything if it's blocked. */
 export const store = (() => { try { localStorage.getItem(S.KEY); return localStorage; } catch { const m = new Map(); return { blocked: true, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v) }; } })();
@@ -17,8 +18,12 @@ const first = S.load(store);
 let saved = store.getItem(S.KEY);
 export let state = first.state;
 export const damaged = first.damaged;
-export const setState = (s) => { state = s; };
+export const setState = (s) => { state = s; tops = null; };
+let tops = null;
+/** Your personal bests, worked out again after anything is saved: { best, won } from bests.js. */
+export const bests = () => (tops ??= records(state.sessions));
 export function commit() {
+  tops = null;
   const text = S.save(store, state);
   if (text) saved = text; else toast('Not saved: this browser’s storage is full or blocked.');
   hooks.saved();
@@ -27,7 +32,7 @@ export function commit() {
 export function sync() {
   const now = store.getItem(S.KEY);
   if (now === saved) return false;
-  saved = now; state = S.load(store).state;
+  saved = now; setState(S.load(store).state);
   return true;
 }
 
@@ -85,6 +90,8 @@ export const dateMs = (v) => (!v || v === today() ? Date.now() : fromKey(v, '12:
 export const keyText = (k, o = { weekday: 'long', day: 'numeric', month: 'long' }) => fromKey(k).toLocaleDateString(undefined, o);
 export const timeText = (t) => fromKey('2000-01-01', t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 export const whenText = (k, t) => { const n = Math.round((fromKey(k) - fromKey(today())) / 86400000); return `${n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : keyText(k, n < 7 ? { weekday: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' })} at ${timeText(t)}`; };
+/** Minutes for a box you can type in. */
+export const minutes = (sec) => String(Number((sec / 60).toFixed(1)));
 /** Minutes, for cardio: "10 min" or "7:30" */
 export const minText = (sec) => (sec % 60 ? C.clock(sec * 1000) : `${sec / 60} min`);
 export const setText = (s, mode) => (mode === 'cardio' ? [minText(s.r ?? 0), s.d && km(s.d), s.g && `${s.g}% incline`].filter(Boolean).join(', ') : mode === 'time' ? `${s.r ?? 0} s` : s.w ? `${C.fmtWeight(s.w, wu())} × ${s.r ?? 0}` : `${s.r ?? 0} reps`);
@@ -105,10 +112,22 @@ export function changeText(now, before, mode) {
   return n ? `${n} ${unit}${n === 1 ? '' : 's'} ${d.r > 0 ? 'more' : 'fewer'} than last time` : 'Same as last time';
 }
 
+// Personal bests, in words
+/** Your best so far at an exercise: "62.5 kg × 8" */
+export const bestText = (b, mode) => (mode === 'cardio' ? (b.d ? km(b.d) : minText(b.r)) : mode === 'time' ? `${b.r} s` : b.w ? `${kg(b.w)} × ${b.wr}` : `${b.r} reps`);
+/** A record: "Heaviest yet: 65 kg × 5" */
+export const recordText = (r) => ({ weight: () => `Heaviest yet: ${kg(r.w)} × ${r.r}`, reps: () => `Strongest set yet: ${kg(r.w)} × ${r.r}`, count: () => `Most reps yet: ${r.r}`, time: () => `Longest yet: ${r.r} s`, far: () => `Furthest yet: ${km(r.d)}`, long: () => `Longest yet: ${minText(r.r)}` })[r.kind]();
+/** Keeps "65 kg × 8" on one line. */
+export const tight = (text) => text.replace(/ (?=kg|lb|×)|(?<=×) /g, '\u00a0');
+export const wonLine = (text) => `<p class="won">${icon('cup')}<span>${tight(text)}</span></p>`;
+export const newBests = (n) => `${n} new best${n === 1 ? '' : 's'}`;
+
 // Look
 const ICONS = {
   plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', clock: 'M12 7.5V12l3 2M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17', note: 'M6 3.5h12v17H6zM9.5 8.5h5M9.5 12h5M9.5 15.5h3',
   pause: 'M8.5 5v14M15.5 5v14', play: 'M8 5l11 7-11 7z', share: 'M12 15V4M8 7.5L12 3.5l4 4M5 12v8h14v-8', edit: 'M4 20h4L19.5 8.5l-4-4L4 16zM13 7l4 4', copy: 'M9 9h11v11H9zM5.5 15H4V4h11v1.5',
+  lock: 'M6 10.5h12V20H6zM8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3M12 14v2.5',
+  swap: 'M7.5 4L4 7.5 7.5 11M4 7.5h14M16.5 13l3.5 3.5-3.5 3.5M20 16.5H6', cup: 'M7.5 4h9v5.5a4.5 4.5 0 0 1-9 0zM7.5 5.5h-3V7a3 3 0 0 0 3 3M16.5 5.5h3V7a3 3 0 0 1-3 3M12 14v4.5M8.5 20h7',
   trash: 'M4.5 7h15M9.5 7V4h5v3M6.5 7l1 13h9l1-13', next: 'M9 5l7 7-7 7', back: 'M15 5l-7 7 7 7', up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', video: 'M3.5 6.5h11v11h-11zM14.5 11l6-3.5v9l-6-3.5',
 };
 export const icon = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;

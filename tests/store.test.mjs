@@ -41,6 +41,11 @@ test('every figure stays in frame and above the floor', () => {
   }
 });
 
+test('the reps you aimed for and your usual break are kept, tidied', () => {
+  const one = (goal, rest) => { const s = sanitizeState({ sessions: [{ id: 's', t: 5, items: [{ exId: 'bench', mode: 'weight', goal, sets: [{ w: 60, r: 8 }] }] }], prefs: { rest } }); return [s.sessions[0].items[0].goal, s.prefs.rest]; };
+  assert.deepEqual(one(8, 180), [8, 180]); assert.deepEqual(one('8', 'long'), [undefined, undefined]); assert.deepEqual(one(-4, 0), [1, 0]); assert.deepEqual(one(NaN, 9999), [undefined, 900]);
+});
+
 test('data saved by the first version keeps working', () => {
   const old = { workouts: [{ id: 's-legs', name: 'Legs', effort: 'hard', video: '', items: [{ exId: 'squat', sets: 4, reps: 6, rest: 180, video: '' }] }], sessions: [{ id: 'a', t: 5, name: 'Legs', ms: 1, kcal: 1, items: [] }] };
   const s = sanitizeState(old);

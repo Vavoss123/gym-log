@@ -3,6 +3,7 @@ import { COLORS, EXERCISES, LIB, MODES, starterWorkouts } from './data.js';
 import { ANIMS } from './figures.js';
 import { EFFORT } from './calc.js';
 import { isKey, isTime } from './schedule.js';
+import { isRoute } from './track.js';
 
 export const KEY = 'gym.v1';
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -15,6 +16,19 @@ const id = (v) => (typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : newId(
 const pick = (v, obj, d) => (typeof v === 'string' && Object.hasOwn(obj, v) ? v : d);
 const T = 8.64e15;
 /** A note, only if there is one. Spread into the thing it belongs to. */
+const spot = (p) => (p && num(p.lat, -90, 90) !== null && num(p.lon, -180, 180) !== null && num(p.t, 0, T) !== null ? { lat: num(p.lat, -90, 90), lon: num(p.lon, -180, 180), t: p.t } : null);
+/** A run being measured. It carries on from where it was last counted. */
+function cleanTrack(t) {
+  if (!t || typeof t !== 'object') return {};
+  const at = spot(t.at), pts = (Array.isArray(t.pts) ? t.pts : []).slice(0, 50000).filter((p) => Array.isArray(p) && p.length === 4 && p.every(Number.isFinite) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180);
+  return { track: { m: num(t.m, 0, 1e6, 0), at, raw: at, est: at && { ...at, v: 100 }, pts } };
+}
+const goal = (v) => (num(v, 0, 1e6) >= 100 ? { goal: num(v, 100, 1e6) } : {});
+const secs = (v) => (Array.isArray(v) ? v : []).slice(0, 1000).filter((n) => num(n, 0, 86400) > 0).map(Math.round);
+function gpsDetails(r) {
+  const s = r.splits && typeof r.splits === 'object' ? { km: secs(r.splits.km), mi: secs(r.splits.mi) } : null;
+  return { ...(isRoute(r.route) && { route: r.route }), ...(s?.km.length && { splits: s }) };
+}
 const memo = (v) => { const note = str(v, 1000).trim(); return note ? { note } : {}; };
 /** One logged set: weight and reps, or seconds with distance and incline for cardio. */
 const cleanSet = (s) => ({ w: num(s.w, 0, 2000), r: num(s.r, 0, 14400), ...(num(s.d, 0, 2e5) > 0 && { d: num(s.d, 0, 2e5) }), ...(num(s.g, 0, 40) > 0 && { g: num(s.g, 0, 40) }) });
@@ -44,7 +58,7 @@ function cleanActive(a) {
     ? { kind: a.cd.kind === 'work' ? 'work' : 'break', endsAt: a.cd.endsAt, total: num(a.cd.total, 1000, 1.44e7, 60000), ei: int(a.cd.ei, 0, 99, 0), si: int(a.cd.si, 0, 99, 0) } : null;
   const items = arr(a.items, 40).map((i) => [i, cleanExercise({ ...i, id: i.exId }), arr(i.sets, 20)]).map(([i, e, sets]) => ({ ...e, exId: e.id, rest: int(i.rest, 0, 900, 90), target: int(i.target, 1, 14400, 10), targetW: num(i.targetW, 0, 2000), video: safeUrl(i.video), ...memo(i.note), sets: (sets.length ? sets : [{}]).map((s) => ({ ...cleanSet(s), done: s.done === true })) }));
   if (cd?.kind === 'work' && !items[cd.ei]?.sets[cd.si]) return null;
-  return { type: a.type, wid: str(a.wid, 40), color: int(a.color, 0, COLORS.length - 1, 4), name: str(a.name, 60), effort: pick(a.effort, EFFORT, 'moderate'), startedAt: a.startedAt, pausedAt: num(a.pausedAt, 0, T), pausedMs: num(a.pausedMs, 0, T, 0), cd, items, ...(a.type === 'run' && a.place === 'treadmill' && { place: a.place }) };
+  return { type: a.type, wid: str(a.wid, 40), color: int(a.color, 0, COLORS.length - 1, 4), name: str(a.name, 60), effort: pick(a.effort, EFFORT, 'moderate'), startedAt: a.startedAt, pausedAt: num(a.pausedAt, 0, T), pausedMs: num(a.pausedMs, 0, T, 0), cd, items, ...(a.type === 'run' && (a.place === 'treadmill' ? { place: a.place } : { ...goal(a.goal), ...(a.hit === true && { hit: true }), ...cleanTrack(a.track) })) };
 }
 
 export function sanitizeState(s) {
@@ -68,13 +82,13 @@ export function sanitizeState(s) {
     picks: Object.fromEntries(Object.entries(s.picks && typeof s.picks === 'object' ? s.picks : {}).filter(([k, v]) => isKey(k) && running.some((r) => r.planId === v)).slice(-2000)),
     skips: Array.isArray(s.skips) ? [...new Set(s.skips.filter(isKey))].slice(0, 2000) : [],
     extras: arr(s.extras, 2000).filter((e) => isKey(e.date) && isTime(e.time) && real(e.wid)).map((e) => ({ id: id(e.id), date: e.date, time: e.time, wid: e.wid, ...(plans.some((p) => p.id === e.plan) && { plan: e.plan, ...(isKey(e.of) && { of: e.of }) }) })),
-    prefs: { notify: pr.notify === true, lead: [15, 30, 60, 120].includes(pr.lead) ? pr.lead : 60, ...(pr.place === 'treadmill' && { place: pr.place }) },
+    prefs: { notify: pr.notify === true, lead: [15, 30, 60, 120].includes(pr.lead) ? pr.lead : 60, ...(num(pr.rest, 0, 900) !== null && { rest: int(pr.rest, 0, 900) }), ...(pr.place === 'treadmill' && { place: pr.place }), ...goal(pr.goal) },
     calendar: typeof s.calendar === 'string' ? s.calendar.slice(0, 200000) : null,
     sessions: arr(s.sessions, 20000).filter((x) => num(x.t, 0, T) !== null).map((x) => ({
       id: id(x.id), t: x.t, wid: str(x.wid, 40), name: str(x.name, 60) || 'Workout', ms: num(x.ms, 0, 8.64e7, 0), kcal: num(x.kcal, 0, 50000), ...memo(x.note),
-      items: arr(x.items, 40).map((i) => ({ exId: id(i.exId), name: str(i.name, 60) || 'Exercise', mode: pick(i.mode, MODES, 'reps'), sets: arr(i.sets, 20).map(cleanSet) })),
+      items: arr(x.items, 40).map((i) => ({ exId: id(i.exId), name: str(i.name, 60) || 'Exercise', mode: pick(i.mode, MODES, 'reps'), ...(num(i.goal, 1, 14400) && { goal: int(i.goal, 1, 14400) }), sets: arr(i.sets, 20).map(cleanSet) })),
     })),
-    runs: arr(s.runs, 20000).filter((r) => num(r.t, 0, T) !== null && num(r.m, 0, 1e6) > 0 && num(r.ms, 0, 8.64e7) > 0).map((r) => ({ id: id(r.id), t: r.t, ms: num(r.ms, 1, 8.64e7), m: num(r.m, 1, 1e6), kcal: num(r.kcal, 0, 50000), ...(r.place === 'treadmill' && { place: r.place, ...(num(r.incline, 0, 40) > 0 && { incline: num(r.incline, 0, 40) }) }), ...memo(r.note) })),
+    runs: arr(s.runs, 20000).filter((r) => num(r.t, 0, T) !== null && num(r.m, 0, 1e6) > 0 && num(r.ms, 0, 8.64e7) > 0).map((r) => ({ id: id(r.id), t: r.t, ms: num(r.ms, 1, 8.64e7), m: num(r.m, 1, 1e6), kcal: num(r.kcal, 0, 50000), ...(r.place === 'treadmill' ? { place: r.place, ...(num(r.incline, 0, 40) > 0 && { incline: num(r.incline, 0, 40) }) } : gpsDetails(r)), ...memo(r.note) })),
     active: cleanActive(s.active),
   };
 }

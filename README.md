@@ -10,11 +10,15 @@ On iPhone, open it in Safari, then Share > Add to Home Screen.
 ## What it does
 
 - **Plans:** start a ready-made plan or build your own. Pick the days, times and length, and set the sets, reps and weight for every exercise. Run several plans at once and choose between their workouts on the days they share. Switch whenever you like: the old plan is saved with your place in it.
-- **Workouts:** total timer, a break timer you can change, skip or turn off, moving figures that show the muscles working, and your own video links.
+- **Workouts:** total timer, a break timer you can set to any length, skip or turn off, moving figures that show the muscles working, and your own video links.
+- **Lock:** tap the padlock during a workout or run and the screen ignores taps until you slide it across.
+- **Change it as you go:** swap, add or remove an exercise during a workout without changing the saved one. Fix a finished workout later if you typed something wrong.
+- **Bests:** see when you beat your best, and get a suggested weight based on your last few sessions. It's a guide, so go by how you feel.
+- **GPS runs:** live distance and pace outside, a buzz when you reach the distance you set, and your route and time for each km afterwards. Your route stays on your phone. The app has to stay open on screen while you run, so lock it with the padlock.
 - **Treadmill:** time runs outside or on a treadmill, or add a treadmill run or walk to a workout. Log time, distance and incline; the incline counts towards calories.
 - **Notes:** write on a workout, on any exercise, on a run, and after each session. Your last session's note is there the next time you train.
 - **Muscles:** a front and back body map that heats up with what you've trained, for the last 7 days and all time, with a weekly score and a balance score.
-- **Progress:** each workout is compared with the last one, with charts for lifts, runs and body weight.
+- **Progress:** graphs of your overall strength, endurance and cardio since you started, next to your body weight. Each workout is also compared with the last one, with charts for every lift and your runs.
 - **Calendar:** see, move or skip gym days, and add them to Google Calendar or any app that opens calendar files. This is a copy: change your plan and the app reminds you to update it.
 - **Reminders:** when a break is over, and on gym days. Phones can hold back reminders from web apps, so calendar alerts are the ones to rely on for exact times.
 - **Sharing:** send a workout as a link. No accounts.

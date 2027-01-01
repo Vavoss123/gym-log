@@ -4,9 +4,13 @@ import { bodyMap } from './bodymap.js';
 import { lineChart } from './charts.js';
 import { EXERCISES } from './data.js';
 import * as M from './muscles.js';
+import { fixes, unsavedFixes } from './fix.js';
 import { keyOf } from './schedule.js';
 import { newId } from './store.js';
-import { $, body, buttons, calm, close, commit, confirmBox, dateMs, dateText, dlg, du, esc, findEx, go, hooks, icon, isTimed, kg, km, noteBox, open, paceText, said, setText, state, still, toast, today, wu } from './core.js';
+import { runExtras } from './gps.js';
+import { packRoute, splits } from './track.js';
+import { cardioTrend, endurance, strength } from './trends.js';
+import { $, bests, bestText, body, buttons, calm, close, commit, confirmBox, dateMs, dateText, dlg, du, esc, findEx, go, hooks, icon, isTimed, kg, km, newBests, noteBox, open, paceText, recordText, said, setText, state, still, toast, today, wonLine, wu } from './core.js';
 
 const byDate = (l) => [...l].sort((a, b) => b.t - a.t);
 const shortDate = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
@@ -64,15 +68,37 @@ function muscleCard(recent, all) {
     ${recent.sets < target ? `<p class="soft small">${tryThese.length ? `To work it more: ${list(tryThese).replace(/ and ([^,]*)$/, ' or $1')}.` : ''}${mine.length ? ` In your workouts: ${mine.slice(0, 3).map((w) => `<a href="#/workout/${w.id}">${esc(w.name)}</a>`).join(', ')}.` : ''}</p>` : ''}</div>`;
 }
 
+/** "Personal best: 62.5 kg × 8 on 28 Dec" */
+function bestLine({ exId, mode }) {
+  const b = bests().best.get(`${exId}:${mode}`);
+  return b ? wonLine(`Best yet: ${bestText(b, mode)}, ${shortDate(mode === 'cardio' ? (b.d ? b.dt : b.rt) : b.w ? b.wt : b.rt)}`) : '';
+}
+/** "+21%" */
+const moved = (v) => `${signed(Math.round(v), String(Math.abs(Math.round(v))))}%`;
+function overall() {
+  const run = cardioTrend(state, (id) => findEx(id)?.anim), kilos = [...state.weights].sort((a, b) => a.t - b.t);
+  const all = [
+    { name: 'Strength', cls: 's2', points: strength(state.sessions), need: 'Strength: lift with weights on two different days.' },
+    { name: 'Endurance', cls: 's1', points: endurance(state.sessions), need: 'Endurance: do something counted in reps or seconds, like push-ups or a plank, on two different days.' },
+    { name: 'Cardio', cls: 's3', points: run.points, need: 'Cardio: log a run of 1 km or more on two different days.' },
+  ];
+  const ready = all.filter((x) => x.points.length > 1), missing = all.filter((x) => x.points.length < 2);
+  return `${ready.length ? facts(ready.map((x) => [moved(x.points.at(-1).v), '', x.name.toLowerCase()])) : ''}${ready.length ? '<p class="soft small">Since you started. Touch a graph to read each day.</p>' : ''}
+    ${ready.map((x) => lineChart({ title: x.name, fmt: moved, axis: moved, series: [{ name: x.name, cls: x.cls, points: x.points }] }) + (x.name === 'Cardio' && run.five ? `<p>Your best recent run works out at about <b>${C.clock(run.five)}</b> for 5 km.</p>` : '')).join('')}
+    ${missing.length ? `<div class="note stack"><p>${ready.length ? 'More graphs appear as you log:' : 'Your graphs start here once you’ve logged:'}</p><ul class="plain">${missing.map((x) => `<li>${x.need}</li>`).join('')}</ul></div>` : ''}
+    ${kilos.length > 1 ? weightChart(kilos) : ''}<div><a class="link" href="#/progress/weight">${icon('plus')}Log your weight</a></div>
+    <details class="more"><summary>${icon('note')}How this is worked out</summary><div class="stack"><p>Strength is the most you could lift once, estimated from your sets and averaged over all your lifts.</p><p>Endurance is how long your muscles keep going: your most reps and longest holds in exercises without weights.</p><p>Cardio is how fast you’d cover 5 km, worked out from your runs, so going further or faster both count. Treadmill incline counts too.</p><p>Each one uses your best from the last four weeks, so an easy day doesn’t pull it down. They’re estimates, and best for seeing which way you’re heading.</p></div></details>`;
+}
+const weightChart = (l) => lineChart({ title: 'Body weight', fmt: (v) => `${Number(v.toFixed(1))} ${wu()}`, axis: String, series: scaled([{ name: 'Weight', cls: 's4', points: l.map((w) => ({ t: w.t, v: w.kg })) }]) });
 let lastTab = '', lift = null, place = 'all', span = 'week', muscle = '';
-const tabs = { muscles: 'Muscles', weight: 'Weight', lifts: 'Lifts', runs: 'Runs', history: 'History' };
+const tabs = { overall: 'Overall', muscles: 'Muscles', weight: 'Weight', lifts: 'Lifts', runs: 'Runs', history: 'History' };
 const views = {
-  muscles: muscleView,
+  overall, muscles: muscleView,
   weight() {
     const l = [...state.weights].sort((a, b) => a.t - b.t), a = l[0], z = l.at(-1);
     return `<form class="addrow" data-form="weigh"><label>Weight (${wu()})<input name="kg" inputmode="decimal" autocomplete="off" required></label><label>Date<input name="date" type="date" max="${today()}" value="${today()}"></label><button class="btn">Add</button></form>
       ${!l.length ? '<p class="panel">Add your weight to start the chart.</p>' : `${facts([[C.fmtWeight(z.kg, wu()), wu(), 'latest'], ...(l.length > 1 ? [[signed(z.kg - a.kg, weightNum(z.kg - a.kg)), wu(), `since ${shortDate(a.t)}`]] : [])])}
-      ${lineChart({ title: 'Body weight', fmt: (v) => `${Number(v.toFixed(1))} ${wu()}`, axis: String, series: scaled([{ name: 'Weight', cls: 's1', points: l.map((w) => ({ t: w.t, v: w.kg })) }]) })}<div>${logList(l, 'openWeight', (w) => ({ title: kg(w.kg), sub: '' }))}</div>`}`;
+      ${weightChart(l)}<div>${logList(l, 'openWeight', (w) => ({ title: kg(w.kg), sub: '' }))}</div>`}`;
   },
   lifts() {
     const seen = new Map();
@@ -94,8 +120,8 @@ const views = {
       top = [[show(all.at(-1)[k]), unit, cardio ? 'last time' : 'best set'], ...delta(all, k, (v) => `${show(v)}<small> ${unit}</small>`)];
       picture = chart({ fmt: (v) => `${v} ${unit}`, series: [{ name: 'Best set', cls: 's1', points: all.map((p) => ({ t: p.t, v: Number(show(p[k])) })) }] });
     }
-    return `<div class="pills" role="group" aria-label="Exercise">${[...seen].map(([id, i]) => `<button id="lift-${id}" data-act="lift" data-id="${id}" aria-pressed="${id === lift}">${esc(i.name)}</button>`).join('')}</div>${facts(top)}${picture}
-      <div>${logList(state.sessions.filter((s) => s.items.some((i) => i.exId === lift)), 'openSession', (s) => ({ title: s.items.filter((i) => i.exId === lift).flatMap((i) => i.sets.map((x) => setText(x, i.mode))).join(', '), sub: esc(s.name) }))}</div>`;
+    return `<div class="pills" role="group" aria-label="Exercise">${[...seen].map(([id, i]) => `<button id="lift-${id}" data-act="lift" data-id="${id}" aria-pressed="${id === lift}">${esc(i.name)}</button>`).join('')}</div>${facts(top)}${bestLine(ex)}${picture}
+      <div>${logList(state.sessions.filter((s) => s.items.some((i) => i.exId === lift)), 'openSession', (s) => ({ title: s.items.filter((i) => i.exId === lift).flatMap((i) => i.sets.map((x) => setText(x, i.mode))).join(', '), sub: `${esc(s.name)}${bests().won.get(s.id)?.some((r) => r.exId === lift) ? '. New best' : ''}` }))}</div>`;
   },
   runs() {
     if (!state.runs.length) return '<p class="panel">No runs yet. <a href="#/run">Time one or type one in</a></p>';
@@ -107,23 +133,23 @@ const views = {
       ${lineChart({ title: 'Distance', fmt: (v) => `${C.parseNum(v.toFixed(2))} ${du()}`, axis: String, series: [{ name: 'Distance', cls: 's1', points: l.map((r) => ({ t: r.t, v: C.toDist(r.m, du()) })) }] })}
       ${lineChart({ title: 'Pace, lower is faster', fmt: paceText, axis: (v) => C.clock(v * 1000), series: [{ name: 'Pace', cls: 's1', points: l.map((r) => ({ t: r.t, v: pace(r) })) }] })}<div>${runList(undefined, l)}</div>`;
   },
-  history: () => (state.sessions.length ? `<div>${logList(state.sessions, 'openSession', (s) => { const n = s.items.reduce((k, i) => k + i.sets.length, 0); return { title: esc(s.name), sub: `${C.clock(s.ms)}, ${n} set${n === 1 ? '' : 's'}${s.kcal ? `, ${Math.round(s.kcal)} kcal` : ''}`, note: s.note }; })}</div>` : '<p class="panel">Finished workouts are listed here.</p>'),
+  history: () => (state.sessions.length ? `${unsavedFixes()}<div>${logList(state.sessions, 'openSession', (s) => { const n = s.items.reduce((k, i) => k + i.sets.length, 0), won = bests().won.get(s.id); return { title: esc(s.name), sub: `${C.clock(s.ms)}, ${n} set${n === 1 ? '' : 's'}${s.kcal ? `, ${Math.round(s.kcal)} kcal` : ''}${won ? `. ${newBests(won.length)}` : ''}`, note: s.note }; })}</div>` : '<p class="panel">Finished workouts are listed here.</p>'),
 };
 export function progressView(tab) {
-  if (!Object.hasOwn(tabs, tab ?? '')) tab = 'muscles';
+  if (!Object.hasOwn(tabs, tab ?? '')) tab = 'overall';
   if (tab !== lastTab) { lastTab = tab; shown = 50; }
-  return `<h1>Progress</h1><div class="seg" style="margin:14px 0">${Object.entries(tabs).map(([k, v]) => `<a href="#/progress/${k}" ${k === tab ? 'aria-current="page"' : ''}>${v}</a>`).join('')}</div><div class="stack">${views[tab]()}</div>`;
+  return `<h1>Progress</h1><div class="seg six" style="margin:14px 0">${Object.entries(tabs).map(([k, v]) => `<a href="#/progress/${k}" ${k === tab ? 'aria-current="page"' : ''}>${v}</a>`).join('')}</div><div class="stack">${views[tab]()}</div>`;
 }
 
-const remove = (key, id, title, text) => confirmBox(title, text, 'Delete', () => { state[key] = state[key].filter((x) => x.id !== id); commit(); hooks.render(); toast('Deleted'); });
+const remove = (key, id, title, text) => confirmBox(title, text, 'Delete', () => { state[key] = state[key].filter((x) => x.id !== id); if (key === 'sessions') fixes.drop(id); commit(); hooks.render(); toast('Deleted'); });
 const bin = (act, id) => `<button type="button" class="link danger" data-act="${act}" data-id="${id}">${icon('trash')}Delete</button>`;
 
 /** Finish a timed run (pass its time), change a saved one (pass the run), or add one by hand. */
 export function runForm({ time, run } = {}) {
-  const at = run ? run.place : time ? state.active.place : state.prefs.place;
-  open(`<form class="stack"><h2>${time ? 'Finish run' : run ? 'Edit run' : 'Add a run'}</h2>
+  const at = run ? run.place : time ? state.active.place : state.prefs.place, track = time && !at && state.active.track?.m >= 10 ? { m: state.active.track.m, pts: [...state.active.track.pts] } : null, was = run?.m ?? track?.m;
+  open(`<form class="stack"><h2>${time ? 'Finish run' : run ? 'Edit run' : 'Add a run'}</h2>${run ? runExtras(run) : ''}
     <label>Where<select name="place"><option value="">Outside</option><option value="treadmill" ${at ? 'selected' : ''}>Treadmill</option></select></label>
-    <div class="grid2"><label>Distance (${du()})<input name="dist" inputmode="decimal" autocomplete="off" value="${run ? C.fmtDist(run.m, du()) : ''}"></label><label>Time<input name="time" autocomplete="off" value="${time || (run ? C.clock(run.ms) : '')}" placeholder="25:30"></label></div>
+    <div class="grid2"><label>Distance (${du()})<input name="dist" inputmode="decimal" autocomplete="off" value="${was ? C.fmtDist(was, du()) : ''}"></label><label>Time<input name="time" autocomplete="off" value="${time || (run ? C.clock(run.ms) : '')}" placeholder="25:30"></label></div>${track ? '<p class="soft small">Measured by GPS. Change it if it looks wrong.</p>' : ''}
     <label data-incline ${at ? '' : 'hidden'}>Incline, % (optional)<input name="incline" inputmode="decimal" autocomplete="off" value="${run?.incline ?? ''}"></label>
     ${time ? '' : `<label>Date<input name="date" type="date" max="${today()}" value="${run ? keyOf(new Date(run.t)) : today()}"></label>`}
     <label>Notes (optional)<textarea name="note" rows="2" maxlength="1000" placeholder="How did it feel?">${esc(run?.note)}</textarea></label>${run ? `<div>${bin('delRun', run.id)}</div>` : ''}${buttons('Save run')}</form>`, (f) => {
@@ -131,9 +157,11 @@ export function runForm({ time, run } = {}) {
     if (!d || d > 1000) return toast(`Enter the distance in ${du() === 'mi' ? 'miles' : 'km'}.`);
     if (!ms || ms > 8.64e7) return toast('Enter the time like 25:30.');
     if (up === null || up > 40) return toast('Enter the incline as a percentage, from 0 to 40.');
-    const typed = run && f.dist === C.fmtDist(run.m, du()), m = typed ? run.m : C.fromDist(d, du());
+    const same = was && f.dist === C.fmtDist(was, du()), m = same ? was : C.fromDist(d, du());
     const t = time ? state.active.startedAt : run && (!f.date || f.date === keyOf(new Date(run.t))) ? run.t : dateMs(f.date);
-    const r = { id: run?.id || newId(), t, ms: run && f.time === C.clock(run.ms) ? run.ms : ms, m, kcal: C.calories(body(), C.runMet(m, ms, up), ms), ...(f.place && { place: f.place, ...(up && { incline: up }) }), ...(f.note.trim() && { note: f.note.trim() }) };
+    const kept = same && f.time === (time || (run && C.clock(run.ms))); // times for each km only fit the run they were measured on
+    const route = f.place ? '' : track ? packRoute(track.pts) : run?.route, each = f.place || !kept ? null : track ? splits(track.pts) : run?.splits;
+    const r = { id: run?.id || newId(), t, ms: run && f.time === C.clock(run.ms) ? run.ms : ms, m, kcal: C.calories(body(), C.runMet(m, ms, up), ms), ...(f.place && { place: f.place, ...(up && { incline: up }) }), ...(route && { route }), ...(each?.km.length && { splits: each }), ...(f.note.trim() && { note: f.note.trim() }) };
     state.runs = [...state.runs.filter((x) => x.id !== r.id), r];
     if (time) state.active = null;
     commit(); close(); hooks.render(); toast('Run saved');
@@ -160,10 +188,10 @@ export const logActs = {
     });
   },
   openSession({ id }) {
-    const s = state.sessions.find((x) => x.id === id), has = state.workouts.some((w) => w.id === s.wid);
-    open(`<form class="stack"><div><h2>${esc(s.name)}</h2><p class="soft">${dateText(s.t)}</p></div>${facts([[C.clock(s.ms), '', 'total time'], [s.items.reduce((n, i) => n + i.sets.length, 0), '', 'sets'], ...(s.kcal ? [[Math.round(s.kcal), '', 'kcal, estimated']] : [])])}
-      <ul class="list">${s.items.map((i) => `<li class="ex">${still(findEx(i.exId)?.anim || 'squat')}<div class="grow"><b>${esc(i.name)}</b><p class="soft">${i.sets.map((x) => setText(x, i.mode)).join(', ')}</p></div></li>`).join('') || '<li>No sets logged.</li>'}</ul>
-      ${noteBox('session:' + id, 'Notes', s.note, 'How did it go?')}<div class="row ends">${bin('delSession', id)}${has ? `<a class="link" href="#/workout/${s.wid}">Open workout</a>` : ''}</div><button type="button" class="btn wide" data-act="close">Done</button></form>`);
+    const s = state.sessions.find((x) => x.id === id), has = state.workouts.some((w) => w.id === s.wid), won = bests().won.get(id) || [], sets = s.items.reduce((n, i) => n + i.sets.length, 0);
+    open(`<form class="stack"><div><h2>${esc(s.name)}</h2><p class="soft">${dateText(s.t)}</p></div>${facts([[C.clock(s.ms), '', 'total time'], [sets, '', sets === 1 ? 'set' : 'sets'], ...(s.kcal ? [[Math.round(s.kcal), '', 'kcal, estimated']] : [])])}
+      <ul class="list">${s.items.map((i) => `<li class="ex">${still(findEx(i.exId)?.anim || 'squat')}<div class="grow"><b>${esc(i.name)}</b><p class="soft">${i.sets.map((x) => setText(x, i.mode)).join(', ')}</p>${won.filter((r) => r.exId === i.exId).map((r) => wonLine(recordText(r))).join('')}</div></li>`).join('') || '<li>No sets logged.</li>'}</ul>
+      ${noteBox('session:' + id, 'Notes', s.note, 'How did it go?')}<div class="row ends">${bin('delSession', id)}${has ? `<a class="link" href="#/workout/${s.wid}">Open workout</a>` : ''}</div><div class="grid2"><button type="button" class="btn alt" data-act="fixSession" data-id="${id}">${icon('edit')}Fix</button><button type="button" class="btn" data-act="close">Done</button></div></form>`);
     dlg.addEventListener('close', () => hooks.render(), { once: true }); // the list shows the note
   },
   delWeight({ id }) { remove('weights', id, 'Delete this weight?', 'This can’t be undone.'); },

@@ -225,6 +225,7 @@ export function reminderSettings() {
   return `<section class="panel stack"><h2>Reminders</h2>
     ${!canNotify() ? `<p>${ios ? 'On iPhone, add this app to your Home Screen first. Then you can turn on notifications here.' : 'This browser can’t show notifications.'}</p>` : blocked ? '<p class="note">Notifications are blocked for this app. Allow them in your browser’s site settings, then come back.</p>'
       : `<button class="switch" role="switch" aria-checked="${on}" id="notify" data-act="${on ? 'notifyOff' : 'notifyOn'}"><span>Notifications</span><i></i></button><p class="soft small">Tells you when a break is over while you’re in another app, and reminds you on gym days.</p>`}
+    <div><button class="link" data-act="tryBuzz">${icon('clock')}Test the buzz</button><p class="soft small" style="margin-top:8px">With the app open, your phone buzzes and beeps when a break ends or you reach your distance goal.</p></div>
     <p class="soft small">Phones can hold back reminders from web apps. For one that’s always on time, put your gym times in your calendar.</p><button class="btn alt" data-act="calBox">Add gym times to your calendar</button></section>`;
 }
 
